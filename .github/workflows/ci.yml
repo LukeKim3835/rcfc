@@ -32,6 +32,9 @@ jobs:
       - name: Install dependencies (core + dev + MuJoCo; no vision/GPU extras)
         run: uv sync --locked --extra sim
 
+      - name: Fetch the official arm meshes (downloaded at a pinned commit, never committed)
+        run: uv run rcfc fetch-meshes
+
       - name: Ruff lint
         run: uv run ruff check .
 

@@ -6,8 +6,8 @@ A low-cost robotic arm with a wrist-mounted camera that **finds, tracks and phot
 cat** on request from a phone, and supports **supervised, stringless play** — built with a
 simulation-first workflow (MuJoCo), a strict safety layer, and measured real-world results.
 
-> **Status:** Milestone 2C (motion planning). The RoArm-M2-S model, built from Waveshare's
-> official URDF, runs behind the same interface and safety guard as the mock
+> **Status:** Milestone 2D (model refinement). The RoArm-M2-S model, built from Waveshare's
+> official URDF and meshes, runs behind the same interface and safety guard as the mock
 > (`uv run --extra sim rcfc sim-demo --view`), with forward/inverse kinematics and camera
 > aiming ([docs/KINEMATICS.md](docs/KINEMATICS.md)), minimum-jerk and straight-line motion
 > with collision checks ([docs/MOTION.md](docs/MOTION.md)); the real arm comes next. See
@@ -36,6 +36,7 @@ in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 git clone https://github.com/lukekim3835/rcfc.git
 cd rcfc
 uv sync --extra sim          # core + dev tools + MuJoCo
+uv run rcfc fetch-meshes     # official arm meshes (downloaded, not part of this repo)
 uv run pytest                # run the tests
 uv run rcfc info             # show the resolved configuration (simulation by default)
 uv run rcfc check-env        # report MuJoCo / OpenCV / PyTorch availability

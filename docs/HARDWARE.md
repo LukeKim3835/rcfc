@@ -101,9 +101,12 @@ included), so dynamics in simulation are approximate.
   compares TCP positions: **max difference 0.000000 mm over 500 random poses**
   (2026-12-16). `tests/test_mujoco_arm.py` also checks the model against the firmware's
   own forward kinematics (within 3 mm; the difference is the firmware's 1.73 mm `L3B`).
-- Shapes are boxes: bounding boxes of the official STL meshes (meshes not copied; the
-  repository has no license file). Good enough for floor contact; too coarse for
-  self-collision checks.
+- Shapes: the official STL meshes when fetched (`uv run rcfc fetch-meshes`: downloads
+  them from `roarm_ws` @ 40dbd84 and checks each file's SHA-256; they are not copied into
+  this repository, which has no license for them). Drawn as the full mesh; collide as one
+  convex hull per piece (the same 14 pieces the collision checker uses, docs/MOTION.md).
+  Without the meshes, `rcfc.sim.model.load_model` falls back to the bounding boxes in the
+  MJCF file, which stay in the model either way (hidden, no contacts, when meshes are used).
 - **Assumed** (no source, to calibrate in Milestone 5): position-servo gains (kp 60, 120
   for the double shoulder, 10 for the gripper; critical damping), joint damping 0.05,
   armature 0.005, friction loss 0.005. The floor is the table top at the base's bottom.
@@ -112,8 +115,20 @@ included), so dynamics in simulation are approximate.
   on base, shoulder and elbow and the gripper stays free for the toy. Everything else is a
   placeholder until a camera and bracket are chosen: 4 cm riser, 15° downward tilt,
   vertical field of view 60°, 25 g. Renders (`tools/render_model.py`) show the fixed jaw
-  and gripper in the lower part of the image; a lower riser makes this worse (about half
-  the image at 2 cm), so riser height and tilt are real design parameters for the bracket.
+  and gripper in the lower part of the image. With the real mesh shapes, at the look-down
+  pose (`CAMERA_POSE`) the arm covers this much of the simulated wrist image:
+
+  | Riser (camera centre above forearm top) | Gripper closed | Gripper open 1.2 rad |
+  | --- | --- | --- |
+  | 2 cm | 27 % | 15 % |
+  | 4 cm | 5 % | 3 % |
+  | 6 cm | 0 % | 0 % |
+
+  The box model had overstated this (45 % / 19 % / 4 % closed). 4 cm remains the
+  recommendation: a thin strip at the bottom edge, while a taller riser adds lever arm and
+  wobble. Riser height and tilt are still design parameters for the real bracket.
+
+![Wrist view with 2, 4 and 6 cm risers](images/wrist_camera_riser.png)
 
 ![Scene view and wrist-camera view](images/mujoco_wrist_camera.png)
 
@@ -130,6 +145,10 @@ power switch within reach. Record each result in the tables above (status → Ve
   280.2 mm.
 - [ ] Weigh the arm (826 ± 15 g stated) and, if possible, the forearm alone.
 - [ ] Gripper type: confirm it is the standard gripper (FW `EEMode` 0).
+- [ ] Compare the arm with the official meshes (photos next to `collision_capsules.png`):
+  any part sticking out that the meshes lack (cables, screws, bracket) needs a margin.
+- [ ] By hand, torque off: the elbow angle at which forearm or gripper first touches the
+  upper arm (the mesh hulls say 3.114 rad; the checker allows up to 3.025).
 
 **Read-only over USB serial (feedback `{"T":105}`)**
 - [ ] Move each joint by hand with torque off; record the reported angle at each

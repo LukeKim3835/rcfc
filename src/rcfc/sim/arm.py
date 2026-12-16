@@ -22,6 +22,9 @@ How it works
   through load and position feedback; the equivalent checks for the Waveshare backend are
   designed in Milestone 5.
 
+Model: ``rcfc.sim.model.load_model`` (official meshes when fetched, else bounding boxes;
+``meshes=True``/``False`` forces one).
+
 Simulation-only extras: ``model``/``data`` for viewers, ``tcp_position()``, and the same
 ``inject_fault``/``inject_disconnect`` as the mock for fault-handling tests.
 """
@@ -31,7 +34,6 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from pathlib import Path
 
 import mujoco
 import numpy as np
@@ -57,10 +59,11 @@ from rcfc.robot.types import (
     JointVector,
     Telemetry,
 )
+from rcfc.sim.model import MODEL_PATH, load_model
 
 log = get_logger(__name__)
 
-MODEL_PATH = Path(__file__).with_name("models") / "roarm_m2s.xml"
+__all__ = ["MODEL_PATH", "MuJoCoRobotArm"]
 
 _WAIT_POLL_S = 0.01
 # While no motion is running the arm only holds still, so after a long gap between calls
@@ -96,7 +99,7 @@ class MuJoCoRobotArm(RobotArm):
         initial_rad: Sequence[float] | None = None,
         clock: Clock | None = None,
         *,
-        model_path: str | Path = MODEL_PATH,
+        meshes: bool | None = None,
         position_tolerance_rad: float = 0.02,
         settle_timeout_s: float = 1.0,
         tracking_error_limit_rad: float = 0.35,
@@ -104,7 +107,7 @@ class MuJoCoRobotArm(RobotArm):
         self._capabilities = Capabilities(
             backend="mujoco", joints=tuple(joints), is_physical=False, has_velocity_feedback=True
         )
-        self._model = mujoco.MjModel.from_xml_path(str(model_path))
+        self._model = load_model(meshes=meshes)
         self._data = mujoco.MjData(self._model)
         self._qpos_idx, self._qvel_idx, self._act_idx = self._map_joints(self._capabilities)
 

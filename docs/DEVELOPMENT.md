@@ -60,6 +60,7 @@ uv add <package>                     # add a dependency (updates uv.lock)
 
 ```powershell
 uv sync --extra sim
+uv run rcfc fetch-meshes      # once: official arm meshes (pinned commit, SHA-256 checked)
 uv run rcfc sim-demo          # headless, simulated time: prints poses and TCP positions
 uv run rcfc sim-demo --view   # opens the MuJoCo viewer, real time; close the window to exit
 uv run python -m mujoco.viewer --mjcf src/rcfc/sim/models/roarm_m2s.xml   # free play with sliders
@@ -67,12 +68,22 @@ uv run python tools/check_mjcf_against_urdf.py   # model vs official URDF (needs
 uv run --with pillow python tools/render_model.py   # re-render docs/images (Linux: MUJOCO_GL=egl)
 uv run --with matplotlib python tools/plot_workspace.py   # docs/images/workspace.png
 uv run --with matplotlib python tools/plot_motion.py      # docs/images/motion.png
+uv run --with scipy python tools/fit_collision_capsules.py --write   # refit collision capsules
 uv run rcfc fk 0 0 1.5708        # forward kinematics
 uv run rcfc ik 0.3 0.1 0.2       # inverse kinematics (all solutions, limit check)
 ```
 
 In the free-play viewer, open the *Control* panel on the right and drag the actuator
 sliders. On macOS, `--view` needs `mjpython` instead of `python` (MuJoCo requirement).
+The free-play command loads the plain MJCF file, which always uses the box shapes; the
+demo, the tools and the tests use `rcfc.sim.model.load_model`, which uses the meshes when
+they have been fetched.
+
+**Meshes and licensing.** Waveshare's `roarm_ws` repository has no license file, so the
+STL files are not ours to redistribute. `rcfc fetch-meshes` downloads them into
+`data/meshes/roarm_m2/` (git-ignored; override with `RCFC_MESH_DIR`). Never commit them.
+Without them everything still works with the box model; the mesh-based tests are skipped.
+
 Note: `uv sync` without `--extra sim` removes MuJoCo again; use `uv run --extra sim ...`
 or always sync with the extra.
 
