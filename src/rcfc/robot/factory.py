@@ -18,7 +18,13 @@ def create_robot(config: Config, clock: Clock | None = None) -> SafetyGuard:
     if backend is RobotBackend.MOCK:
         arm = MockRobotArm(joints, clock=clock)
     elif backend is RobotBackend.MUJOCO:
-        raise NotImplementedError("the MuJoCo backend arrives in Milestone 2A")
+        try:
+            from rcfc.sim.arm import MuJoCoRobotArm
+        except ImportError as exc:
+            raise RuntimeError(
+                "the 'mujoco' backend needs the optional MuJoCo dependency: uv sync --extra sim"
+            ) from exc
+        arm = MuJoCoRobotArm(joints, clock=clock)
     elif backend is RobotBackend.WAVESHARE:
         # Config validation already required every explicit opt-in; check again here so
         # that a future refactor cannot silently skip it.

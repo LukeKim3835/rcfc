@@ -29,8 +29,8 @@ jobs:
           python-version: "3.12"
           enable-cache: true
 
-      - name: Install dependencies (core + dev, no heavy extras)
-        run: uv sync --locked
+      - name: Install dependencies (core + dev + MuJoCo; no vision/GPU extras)
+        run: uv sync --locked --extra sim
 
       - name: Ruff lint
         run: uv run ruff check .

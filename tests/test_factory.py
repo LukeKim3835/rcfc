@@ -14,7 +14,11 @@ def test_default_config_builds_guarded_mock() -> None:
     assert arm.get_status().state is ArmState.DISCONNECTED  # not connected automatically
 
 
-def test_mujoco_not_available_yet() -> None:
-    config = Config(robot=RobotConfig(backend=RobotBackend.MUJOCO))
-    with pytest.raises(NotImplementedError, match="2A"):
-        create_robot(config)
+@pytest.mark.sim
+def test_mujoco_backend_is_guarded_and_not_connected() -> None:
+    pytest.importorskip("mujoco")
+    arm = create_robot(Config(robot=RobotConfig(backend=RobotBackend.MUJOCO)))
+    assert isinstance(arm, SafetyGuard)
+    assert arm.capabilities.backend == "mujoco"
+    assert not arm.capabilities.is_physical
+    assert arm.get_status().state is ArmState.DISCONNECTED
