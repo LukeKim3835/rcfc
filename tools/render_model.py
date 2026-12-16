@@ -3,9 +3,11 @@
     MUJOCO_GL=egl uv run --extra sim --with pillow python tools/render_model.py
     (on Windows: uv run --extra sim --with pillow python tools/render_model.py)
 
-Writes docs/images/mujoco_roarm_m2s.png (three poses, scene camera) and
+Writes docs/images/mujoco_roarm_m2s.png (three poses, scene camera),
 docs/images/mujoco_wrist_camera.png (scene view and wrist-camera view side by side, with a
-cat-sized stand-in on the floor). The stand-in exists only in this script, not in the model.
+cat-sized stand-in on the floor) and docs/images/mujoco_look_at.png (the arm aimed at the
+stand-in's head with rcfc.robot.kinematics.camera_look_at, which should centre it).
+The stand-in exists only in this script, not in the model.
 """
 
 from __future__ import annotations
@@ -15,6 +17,9 @@ from pathlib import Path
 import mujoco
 import numpy as np
 from PIL import Image
+
+from rcfc.config import Config
+from rcfc.robot import kinematics as kin
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL = ROOT / "src/rcfc/sim/models/roarm_m2s.xml"
@@ -85,7 +90,23 @@ def main() -> None:
     overview = render(scene, CAMERA_POSE, scene_camera((0.35, 0.12, 0.2), 1.4, 160), 480)
     wrist = render(scene, CAMERA_POSE, "wrist_camera", 480)
     Image.fromarray(np.concatenate([overview, wrist], axis=1)).save(OUT / "mujoco_wrist_camera.png")
-    print(f"wrote {OUT / 'mujoco_roarm_m2s.png'} and {OUT / 'mujoco_wrist_camera.png'}")
+    limits = [j.to_limit() for j in Config().robot.joints]
+    head = scene.body("cat_stand_in")
+    data = mujoco.MjData(scene)
+    mujoco.mj_forward(scene, data)
+    head_world = data.geom_xpos[head.geomadr[0] + 1]  # second geom of the stand-in = head
+    look = kin.camera_look_at(head_world, 0.35, (0.0, 0.0, 1.5708), limits)
+    q = (*look.q, 0.0)
+    overview = render(scene, q, scene_camera((0.35, 0.12, 0.2), 1.4, 160), 480)
+    wrist = render(scene, q, "wrist_camera", 480)
+    centre = wrist.shape[0] // 2
+    wrist = wrist.copy()
+    wrist[centre - 1 : centre + 2, centre - 15 : centre + 16] = (255, 40, 40)
+    wrist[centre - 15 : centre + 16, centre - 1 : centre + 2] = (255, 40, 40)
+    Image.fromarray(np.concatenate([overview, wrist], axis=1)).save(OUT / "mujoco_look_at.png")
+    angles = ", ".join(f"{v:+.3f}" for v in look.q)
+    print(f"look-at: q=({angles}) rad, error {look.error_m * 1000:.3f} mm")
+    print(f"wrote images to {OUT}")
 
 
 if __name__ == "__main__":

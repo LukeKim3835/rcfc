@@ -56,6 +56,7 @@ uv run ruff format .       # format
 uv run rcfc info           # resolved configuration
 uv run rcfc mock-demo      # mock arm + safety guard scenarios
 uv run rcfc sim-demo       # MuJoCo arm model (needs --extra sim); --view opens the viewer
+uv run rcfc fk 0 0 1.5708  # forward kinematics; `rcfc ik X Y Z` for inverse
 ```
 
 ## Conventions
@@ -71,7 +72,8 @@ uv run rcfc sim-demo       # MuJoCo arm model (needs --extra sim); --view opens 
   extra so they run there.
 - Joint order and angle conventions: `base, shoulder, elbow, gripper`, URDF convention
   (docs/HARDWARE.md). The MJCF model is `src/rcfc/sim/models/roarm_m2s.xml`; after changing
-  its kinematics run `tools/check_mjcf_against_urdf.py`.
+  its kinematics run `tools/check_mjcf_against_urdf.py`, and keep
+  `src/rcfc/robot/kinematics.py` in step (tests compare the two).
 - Avoid new dependencies unless they clearly pay for themselves; heavy ones go in optional
   extras.
 - Do not duplicate information across docs; link instead.

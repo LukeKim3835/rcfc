@@ -6,9 +6,10 @@ A low-cost robotic arm with a wrist-mounted camera that **finds, tracks and phot
 cat** on request from a phone, and supports **supervised, stringless play** — built with a
 simulation-first workflow (MuJoCo), a strict safety layer, and measured real-world results.
 
-> **Status:** Milestone 2A (MuJoCo). The RoArm-M2-S model, built from Waveshare's official
-> URDF, runs behind the same interface and safety guard as the mock
-> (`uv run --extra sim rcfc sim-demo --view`); kinematics and the real arm come next. See
+> **Status:** Milestone 2B (kinematics). The RoArm-M2-S model, built from Waveshare's
+> official URDF, runs behind the same interface and safety guard as the mock
+> (`uv run --extra sim rcfc sim-demo --view`), with forward/inverse kinematics and camera
+> aiming ([docs/KINEMATICS.md](docs/KINEMATICS.md)); motion planning and the real arm come next. See
 > [docs/PROGRESS.md](docs/PROGRESS.md) for the current state.
 
 ![MuJoCo model of the RoArm-M2-S in three poses](docs/images/mujoco_roarm_m2s.png)
