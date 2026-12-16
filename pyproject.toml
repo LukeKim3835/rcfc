@@ -1,0 +1,68 @@
+[project]
+name = "rcfc"
+version = "0.1.0"
+description = "RCFC (Robotic Companion for Cats): a camera-equipped robotic arm that finds, tracks and photographs a cat and supports supervised play."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+authors = [{ name = "Luke Kim" }]
+dependencies = [
+    "pydantic>=2.11,<3",
+]
+
+[project.optional-dependencies]
+# Heavy, hardware- or GPU-specific dependencies are opt-in so that CI and a
+# fresh checkout stay light. Install with e.g. `uv sync --extra sim`.
+sim = [
+    "mujoco>=3.3",
+]
+vision = [
+    "opencv-python>=4.10",
+]
+
+[project.scripts]
+rcfc = "rcfc.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.12",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rcfc"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade
+    "SIM", # flake8-simplify
+    "RUF", # ruff-specific rules
+    "PT",  # flake8-pytest-style
+]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+markers = [
+    "hardware: requires physical robot hardware; never runs in CI",
+    "sim: requires the optional MuJoCo dependency",
+]
