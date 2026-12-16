@@ -36,3 +36,11 @@ def test_version_flag(capsys: pytest.CaptureFixture[str]) -> None:
         main(["--version"])
     assert exc.value.code == 0
     assert __version__ in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("mode", ["simulation", "unattended_monitoring"])
+def test_mock_demo(mode: str, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["mock-demo", "--mode", mode]) == 0
+    out = capsys.readouterr().out
+    assert "REJECTED" in out
+    assert "no automatic homing" in out
