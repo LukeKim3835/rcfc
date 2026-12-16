@@ -111,6 +111,19 @@ def _camera_rotation_in_link3(tilt: float) -> Matrix:
 
 LINK3_TO_CAMERA = transform(_camera_rotation_in_link3(CAMERA_TILT_RAD), CAMERA_POSITION_IN_LINK3)
 
+# Gripper (moving jaw) joint, URDF link3_to_gripper_link. Only collision checks use it.
+GRIPPER_JOINT = RevoluteJoint(
+    "gripper",
+    transform(rpy(-HALF_PI, 0.0, -HALF_PI), (0.002906, -0.21599, -0.00066683)),
+)
+
+
+def gripper_frame(q: Sequence[float]) -> Matrix:
+    """World pose of the moving jaw (needs all four joint values)."""
+    if len(q) != 4:
+        raise ValueError("gripper_frame needs (base, shoulder, elbow, gripper)")
+    return forward_kinematics(q).link3 @ GRIPPER_JOINT.child_from_parent(float(q[3]))
+
 
 # -- forward kinematics -----------------------------------------------------------------------
 

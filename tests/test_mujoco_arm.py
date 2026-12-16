@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterator
 
+import numpy as np
 import pytest
 
 pytest.importorskip("mujoco")
@@ -18,6 +19,7 @@ from rcfc.robot.errors import (
     CommandRejectedError,
     NotConnectedError,
     RobotBusyError,
+    RobotError,
     RobotFaultError,
 )
 from rcfc.robot.factory import create_robot
@@ -277,3 +279,27 @@ def test_wrist_camera_looks_along_the_forearm_and_slightly_down() -> None:
     assert forward[2] < 0  # tilted down
     assert position[2] > 0.123 + tcp_z  # above the forearm
     assert position[0] < 0.01 + tcp_x  # behind the tool centre point
+
+
+def test_cartesian_line_is_tracked_in_simulation(arm: MuJoCoRobotArm, clock: FakeClock) -> None:
+    from rcfc.robot import kinematics as kin
+    from rcfc.robot.trajectory import cartesian_line
+
+    target = (0.30, 0.15, 0.15)
+    traj = cartesian_line(INIT, target, duration_s=2.0, joints=JOINTS)
+    arm.execute_trajectory(traj)
+    worst = 0.0
+    for _ in range(20):  # follow it and measure how far the simulated TCP is off the line
+        clock.advance(0.1)
+        ref = kin.tcp_position(traj.position_at(clock.now()))
+        worst = max(worst, float(np.linalg.norm(np.subtract(arm.tcp_position(), ref))))
+    arm.wait_until_idle(timeout_s=2.0)
+    assert np.subtract(arm.tcp_position(), target) == pytest.approx(np.zeros(3), abs=0.005)
+    assert worst < 0.02  # servo lag in simulation, assumed gains
+
+
+def test_trajectory_must_start_at_the_current_position(arm: MuJoCoRobotArm) -> None:
+    from rcfc.robot.trajectory import SampledTrajectory
+
+    with pytest.raises(RobotError, match="starts"):
+        arm.execute_trajectory(SampledTrajectory((0.0, 1.0), ((0.5, 0, 1.5, 0), (0.6, 0, 1.5, 0))))

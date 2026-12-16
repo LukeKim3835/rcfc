@@ -31,6 +31,7 @@ unattended_motion_validated = false
 # lower_rad = -3.1416
 # upper_rad = 3.1416
 # max_velocity_rad_s = 4.18
+# max_acceleration_rad_s2 = ...   # optional; unknown for the RoArm-M2-S until measured
 
 [logging]
 level = "INFO"

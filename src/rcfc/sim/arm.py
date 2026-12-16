@@ -6,9 +6,10 @@ How it works
   control value by a stiff spring-damper, capped at the servo's stall torque. That is a
   first approximation of a ST3215 position servo; its gains are assumed until we compare
   with the real arm (see ``models/roarm_m2s.xml``).
-* **Motion** uses the same reference as the mock: linear interpolation in joint space over
-  ``duration_s``. At every physics step the actuator targets follow that reference, and the
-  joints follow the actuators with some lag, as real servos do.
+* **Motion** follows the same trajectory objects as the mock (minimum-jerk for
+  ``move_joints``, any ``Trajectory`` for ``execute_trajectory``). At every physics step
+  the actuator targets follow that reference, and the joints follow the actuators with
+  some lag, as real servos do.
 * **Time** comes from the injected clock, like the mock. Physics is stepped lazily: every
   call that looks at the arm first advances the simulation until simulated time catches up
   with the clock. With ``FakeClock`` the simulation is deterministic and runs as fast as
@@ -45,6 +46,7 @@ from rcfc.robot.errors import (
     WaitTimeoutError,
 )
 from rcfc.robot.interface import RobotArm
+from rcfc.robot.trajectory import MinJerkTrajectory, Trajectory
 from rcfc.robot.types import (
     ArmState,
     ArmStatus,
@@ -67,22 +69,24 @@ _MAX_IDLE_CATCH_UP_S = 1.0
 _SETTLED_VELOCITY_RAD_S = 0.05
 
 
+_START_TOLERANCE_RAD = 0.05
+
+
 @dataclass(frozen=True)
 class _Motion:
-    start_rad: np.ndarray
-    target_rad: np.ndarray
+    trajectory: Trajectory
     start_s: float  # simulation time
-    duration_s: float
 
     def reference_at(self, t: float) -> np.ndarray:
-        if self.duration_s <= 0:
-            return self.target_rad
-        s = min(max((t - self.start_s) / self.duration_s, 0.0), 1.0)
-        return self.start_rad + s * (self.target_rad - self.start_rad)
+        return self.trajectory.position_at(t - self.start_s)
+
+    @property
+    def target_rad(self) -> np.ndarray:
+        return self.trajectory.end
 
     @property
     def end_s(self) -> float:
-        return self.start_s + self.duration_s
+        return self.start_s + self.trajectory.duration_s
 
 
 class MuJoCoRobotArm(RobotArm):
@@ -156,12 +160,7 @@ class MuJoCoRobotArm(RobotArm):
         return ArmStatus(ArmState.IDLE, joint_state)
 
     def move_joints(self, target_rad: Sequence[float], duration_s: float) -> None:
-        self._require_connected()
-        self._update()
-        if self._fault is not None:
-            raise RobotFaultError(f"arm is in fault '{self._fault.code}'")
-        if self._motion is not None:
-            raise RobotBusyError("a motion is already in progress")
+        self._require_ready()
         target = np.array([float(x) for x in target_rad])
         if target.shape != (self._capabilities.num_joints,):
             raise RobotError(f"expected {self._capabilities.num_joints} joint values")
@@ -171,8 +170,29 @@ class MuJoCoRobotArm(RobotArm):
             raise RobotError("duration_s must be a finite, non-negative number")
         # Start from the current actuator targets, not the measured position: the servo
         # is already holding those, so the reference starts without a jump.
-        start = self._data.ctrl[self._act_idx].copy()
-        self._motion = _Motion(start, target, self._data.time, duration_s)
+        start = tuple(float(v) for v in self._data.ctrl[self._act_idx])
+        self._start(MinJerkTrajectory(start, tuple(float(v) for v in target), duration_s))
+
+    def execute_trajectory(self, trajectory: Trajectory) -> None:
+        self._require_ready()
+        start = trajectory.start
+        if start.shape != (self._capabilities.num_joints,):
+            raise RobotError(f"expected {self._capabilities.num_joints} joint values")
+        offset = float(np.max(np.abs(start - self._data.ctrl[self._act_idx])))
+        if offset > _START_TOLERANCE_RAD:
+            raise RobotError(f"trajectory starts {offset:.3f} rad from the current position")
+        self._start(trajectory)
+
+    def _require_ready(self) -> None:
+        self._require_connected()
+        self._update()
+        if self._fault is not None:
+            raise RobotFaultError(f"arm is in fault '{self._fault.code}'")
+        if self._motion is not None:
+            raise RobotBusyError("a motion is already in progress")
+
+    def _start(self, trajectory: Trajectory) -> None:
+        self._motion = _Motion(trajectory, self._data.time)
         self._telemetry = replace(
             self._telemetry, commands_accepted=self._telemetry.commands_accepted + 1
         )
@@ -226,7 +246,9 @@ class MuJoCoRobotArm(RobotArm):
             self._update()
 
     def tcp_position(self) -> tuple[float, float, float]:
-        """Tool-centre-point position in the world frame, in metres (from the model)."""
+        """Tool-centre-point position in the world frame, in metres (from the model), after
+        advancing the simulation to the current time."""
+        self.sync()
         x, y, z = self._data.site("tcp").xpos
         return float(x), float(y), float(z)
 

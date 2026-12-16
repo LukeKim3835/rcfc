@@ -1,8 +1,9 @@
 """MockRobotArm: an idealised arm for tests and development without MuJoCo or hardware.
 
-Motion is linear interpolation in joint space, evaluated lazily from the clock: the
-position is a pure function of time, so tests with ``FakeClock`` are deterministic and
-need no threads. It is not a physics model; Milestone 2A adds MuJoCo for that.
+Motion follows the commanded trajectory exactly (minimum-jerk for ``move_joints``),
+evaluated lazily from the clock: the position is a pure function of time, so tests with
+``FakeClock`` are deterministic and need no threads. It is not a physics model; the MuJoCo
+backend is.
 
 The mock trusts its inputs (validation is the safety guard's job) except for basic shape
 checks, and it offers ``inject_fault`` / ``inject_disconnect`` for fault-handling tests.
@@ -24,6 +25,7 @@ from rcfc.robot.errors import (
     WaitTimeoutError,
 )
 from rcfc.robot.interface import RobotArm
+from rcfc.robot.trajectory import MinJerkTrajectory, Trajectory
 from rcfc.robot.types import (
     ArmState,
     ArmStatus,
@@ -38,23 +40,27 @@ from rcfc.robot.types import (
 log = get_logger(__name__)
 
 _WAIT_POLL_S = 0.01
+# How far a trajectory's first point may be from the current position.
+START_TOLERANCE_RAD = 0.05
 
 
 @dataclass(frozen=True)
 class _Motion:
-    start_rad: JointVector
-    target_rad: JointVector
+    trajectory: Trajectory
     start_s: float
-    duration_s: float
 
     def position_at(self, t: float) -> JointVector:
-        if self.duration_s <= 0:
-            return self.target_rad
-        s = min(max((t - self.start_s) / self.duration_s, 0.0), 1.0)
-        return tuple(a + s * (b - a) for a, b in zip(self.start_rad, self.target_rad, strict=True))
+        return tuple(float(v) for v in self.trajectory.position_at(t - self.start_s))
+
+    def velocity_at(self, t: float) -> JointVector:
+        return tuple(float(v) for v in self.trajectory.velocity_at(t - self.start_s))
+
+    @property
+    def target_rad(self) -> JointVector:
+        return tuple(float(v) for v in self.trajectory.end)
 
     def done_at(self, t: float) -> bool:
-        return t >= self.start_s + self.duration_s
+        return t >= self.start_s + self.trajectory.duration_s
 
 
 class MockRobotArm(RobotArm):
@@ -107,18 +113,34 @@ class MockRobotArm(RobotArm):
         return ArmStatus(ArmState.IDLE, joint_state)
 
     def move_joints(self, target_rad: Sequence[float], duration_s: float) -> None:
-        self._require_connected()
-        now = self._update()
-        if self._fault is not None:
-            raise RobotFaultError(f"arm is in fault '{self._fault.code}'")
-        if self._motion is not None:
-            raise RobotBusyError("a motion is already in progress")
         target = tuple(float(x) for x in target_rad)
         if len(target) != self._capabilities.num_joints:
             raise RobotError(f"expected {self._capabilities.num_joints} joint values")
         if not math.isfinite(duration_s) or duration_s < 0:
             raise RobotError("duration_s must be a finite, non-negative number")
-        self._motion = _Motion(self._position, target, now, duration_s)
+        self._require_ready()
+        self._start(MinJerkTrajectory(self._position, target, duration_s))
+
+    def execute_trajectory(self, trajectory: Trajectory) -> None:
+        self._require_ready()
+        start = trajectory.start
+        if len(start) != self._capabilities.num_joints:
+            raise RobotError(f"expected {self._capabilities.num_joints} joint values")
+        offset = max(abs(a - b) for a, b in zip(start, self._position, strict=True))
+        if offset > START_TOLERANCE_RAD:
+            raise RobotError(f"trajectory starts {offset:.3f} rad from the current position")
+        self._start(trajectory)
+
+    def _require_ready(self) -> None:
+        self._require_connected()
+        self._update()
+        if self._fault is not None:
+            raise RobotFaultError(f"arm is in fault '{self._fault.code}'")
+        if self._motion is not None:
+            raise RobotBusyError("a motion is already in progress")
+
+    def _start(self, trajectory: Trajectory) -> None:
+        self._motion = _Motion(trajectory, self._clock.now())
         self._telemetry = replace(
             self._telemetry, commands_accepted=self._telemetry.commands_accepted + 1
         )
@@ -188,7 +210,6 @@ class MockRobotArm(RobotArm):
         return now
 
     def _velocities(self, now: float) -> JointVector:
-        m = self._motion
-        if m is None or m.duration_s <= 0:
+        if self._motion is None:
             return tuple(0.0 for _ in self._position)
-        return tuple((b - a) / m.duration_s for a, b in zip(m.start_rad, m.target_rad, strict=True))
+        return self._motion.velocity_at(now)

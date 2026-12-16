@@ -244,6 +244,7 @@ name = "rcfc"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "numpy" },
     { name = "pydantic" },
 ]
 
@@ -264,6 +265,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "mujoco", marker = "extra == 'sim'", specifier = ">=3.3" },
+    { name = "numpy", specifier = ">=2.1" },
     { name = "opencv-python", marker = "extra == 'vision'", specifier = ">=4.10" },
     { name = "pydantic", specifier = ">=2.11,<3" },
 ]

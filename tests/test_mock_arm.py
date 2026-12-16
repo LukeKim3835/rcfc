@@ -29,16 +29,22 @@ def test_initial_position_length_is_checked() -> None:
         MockRobotArm(TEST_JOINTS, initial_rad=[0.0])
 
 
-def test_linear_motion_follows_the_clock(mock_arm: MockRobotArm, clock: FakeClock) -> None:
+def test_minimum_jerk_motion_follows_the_clock(mock_arm: MockRobotArm, clock: FakeClock) -> None:
     mock_arm.move_joints([1.0, -0.5], duration_s=2.0)
     status = mock_arm.get_status()
     assert status.state is ArmState.MOVING
     assert status.target_rad == (1.0, -0.5)
     assert status.joint_state is not None
-    assert status.joint_state.velocities_rad_s == pytest.approx((0.5, -0.25))
+    assert status.joint_state.velocities_rad_s == pytest.approx((0.0, 0.0))  # smooth start
 
-    clock.advance(1.0)
+    clock.advance(0.5)  # tau = 0.25: s = 10/64 - 15/256 + 6/1024 = 0.103515625
+    assert mock_arm.get_joint_positions() == pytest.approx((0.103515625, -0.0517578125))
+
+    clock.advance(0.5)  # halfway in time = halfway in position, at peak velocity
     assert mock_arm.get_joint_positions() == pytest.approx((0.5, -0.25))
+    status = mock_arm.get_status()
+    assert status.joint_state is not None
+    assert status.joint_state.velocities_rad_s == pytest.approx((0.9375, -0.46875))
 
     clock.advance(1.0)
     assert mock_arm.get_status().state is ArmState.IDLE
@@ -71,7 +77,7 @@ def test_stop_holds_current_position(mock_arm: MockRobotArm, clock: FakeClock) -
     mock_arm.stop()
     clock.advance(5.0)
     assert mock_arm.get_status().state is ArmState.IDLE
-    assert mock_arm.get_joint_positions() == pytest.approx((0.25, 0.0))
+    assert mock_arm.get_joint_positions() == pytest.approx((0.103515625, 0.0))  # s(0.25)
     assert mock_arm.get_telemetry().stops == 1
 
 

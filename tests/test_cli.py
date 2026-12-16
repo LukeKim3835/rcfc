@@ -52,7 +52,7 @@ def test_sim_demo(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["sim-demo"]) == 0
     out = capsys.readouterr().out
     assert out.count("reached") == 5
-    assert "FAULT: arm faulted" in out  # the deliberate move into the floor
+    assert "REJECTED: collision at t=" in out  # the deliberate move into the table
 
 
 def test_fk_and_ik_round_trip(capsys: pytest.CaptureFixture[str]) -> None:

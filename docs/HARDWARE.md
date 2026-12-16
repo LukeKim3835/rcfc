@@ -25,7 +25,7 @@ to be recorded on arrival.
 | Repeatability | about ±4 mm | Vendor | [Product page][product] |
 | Emergency stop command | None found in firmware docs; only torque off | Vendor | [Wiki][wiki] |
 | Behaviour on host disconnect | — | **Unknown** | Test in Milestone 5 |
-| Acceleration limits | — | **Unknown** | Measure in Milestone 5 |
+| Acceleration limits | — (config field `max_acceleration_rad_s2` exists, unset) | **Unknown** | Measure in Milestone 5 |
 
 [wiki]: https://www.waveshare.com/wiki/RoArm-M2-S
 [product]: https://www.waveshare.com/roarm-m2-s.htm

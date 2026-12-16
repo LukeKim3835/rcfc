@@ -3,10 +3,14 @@
 Contract (all backends — mock, MuJoCo, Waveshare — must behave the same way):
 
 * **Units:** joint positions in rad, durations and timeouts in s.
-* **Non-blocking motion:** ``move_joints`` validates and starts a motion, then returns.
-  Use ``wait_until_idle`` to block. Only one motion at a time: a new command while
-  ``MOVING`` raises ``RobotBusyError`` (call ``stop()`` first). Cartesian motion and
-  trajectories are added in Milestones 2B/2C.
+* **Non-blocking motion:** ``move_joints`` and ``execute_trajectory`` start a motion and
+  return. Use ``wait_until_idle`` to block. Only one motion at a time: a new command while
+  ``MOVING`` raises ``RobotBusyError`` (call ``stop()`` first).
+* **Motion profile:** ``move_joints`` follows a minimum-jerk joint trajectory
+  (``rcfc.robot.trajectory.MinJerkTrajectory``): zero velocity and acceleration at both
+  ends, peak velocity 1.875 x the average. ``execute_trajectory`` follows any
+  ``Trajectory`` (e.g. a Cartesian straight line), which must start at the current
+  position.
 * **Stop:** ``stop()`` is always accepted, in any state, and never raises. It ends the
   current motion as soon as the backend can and holds the current position.
 * **Faults:** in ``FAULT`` every motion command raises ``RobotFaultError``.
@@ -22,6 +26,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Sequence
 
 from rcfc.robot.errors import NotConnectedError
+from rcfc.robot.trajectory import Trajectory
 from rcfc.robot.types import ArmStatus, Capabilities, JointVector, Telemetry
 
 
@@ -51,6 +56,10 @@ class RobotArm(ABC):
     @abstractmethod
     def move_joints(self, target_rad: Sequence[float], duration_s: float) -> None:
         """Start a joint-space motion to ``target_rad`` lasting ``duration_s`` seconds."""
+
+    @abstractmethod
+    def execute_trajectory(self, trajectory: Trajectory) -> None:
+        """Start following ``trajectory`` (t = 0 now). It must start at the current position."""
 
     @abstractmethod
     def wait_until_idle(self, timeout_s: float) -> None:
