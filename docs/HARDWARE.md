@@ -107,6 +107,15 @@ included), so dynamics in simulation are approximate.
 - **Assumed** (no source, to calibrate in Milestone 5): position-servo gains (kp 60, 120
   for the double shoulder, 10 for the gripper; critical damping), joint damping 0.05,
   armature 0.005, friction loss 0.005. The floor is the table top at the base's bottom.
+- **Wrist camera (`wrist_camera`), assumed:** placement decided by Luke (2026-12-16):
+  fixed to the top of the forearm just behind the gripper, so the camera pose depends only
+  on base, shoulder and elbow and the gripper stays free for the toy. Everything else is a
+  placeholder until a camera and bracket are chosen: 4 cm riser, 15° downward tilt,
+  vertical field of view 60°, 25 g. Renders (`tools/render_model.py`) show the fixed jaw
+  and gripper in the lower part of the image; a lower riser makes this worse (about half
+  the image at 2 cm), so riser height and tilt are real design parameters for the bracket.
+
+![Scene view and wrist-camera view](images/mujoco_wrist_camera.png)
 
 ## Arrival checklist (Milestone 5)
 

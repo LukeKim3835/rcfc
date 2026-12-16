@@ -77,6 +77,23 @@
             <geom name="link3_box" pos="0.00225 -0.13685 0.0058" size="0.01775 0.14695 0.0244"/>
             <site name="tcp" pos="0.002 -0.2802 0" euler="1.5708 0 -1.5708"/>
 
+            <!-- Wrist camera, ASSUMED: no camera has been chosen yet. Decision (Luke,
+                 2026-12-16): fixed to the forearm end just behind the gripper, on its top
+                 side on a ~4 cm riser, so its pose depends only on base/shoulder/elbow and the gripper stays
+                 free for the toy. Riser height, 15 deg downward tilt and fovy are
+                 placeholders until the camera and its bracket exist. In this frame the
+                 forearm points along -y and its top side faces -x. MuJoCo cameras look
+                 along their -z axis with +y up. -->
+            <body name="wrist_camera_mount" pos="-0.055 -0.200 0.006">
+              <geom name="wrist_camera_housing" size="0.012 0.015 0.016"
+                    contype="0" conaffinity="0" rgba="0.1 0.1 0.12 1" mass="0.02"/>
+              <geom name="wrist_camera_riser" pos="0.026 0 0" size="0.014 0.008 0.008"
+                    contype="0" conaffinity="0" rgba="0.1 0.1 0.12 1" mass="0.005"/>
+              <camera name="wrist_camera" pos="0 -0.016 0" mode="fixed" fovy="60"
+                      xyaxes="0 0 -1 -0.9659 -0.2588 0"/>
+              <site name="wrist_camera_site" pos="0 -0.016 0"/>
+            </body>
+
             <body name="gripper_link" pos="0.002906 -0.21599 -0.00066683"
                   euler="-1.5708 0 -1.5708">
               <inertial pos="0.029 0.0027 -0.00078" mass="0.0028708"

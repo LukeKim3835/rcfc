@@ -249,3 +249,31 @@ def test_factory_arm_rejects_unsafe_commands_without_moving() -> None:
         arm.move_joints((3.0, 0.0, 0.0, 0.0), 0.5)
     clock.advance(1.0)
     assert_near(arm.get_joint_positions(), start, tol=0.01)
+
+
+def _camera_pose(q: tuple[float, ...]) -> tuple[tuple[float, ...], tuple[float, ...]]:
+    import mujoco
+
+    arm = MuJoCoRobotArm(JOINTS, initial_rad=q)
+    mujoco.mj_forward(arm.model, arm.data)
+    cam = arm.data.camera("wrist_camera")
+    forward = -cam.xmat.reshape(3, 3)[:, 2]  # MuJoCo cameras look along -z
+    return tuple(cam.xpos), tuple(forward)
+
+
+def test_wrist_camera_moves_with_the_forearm_not_the_gripper() -> None:
+    closed = _camera_pose(INIT)
+    opened = _camera_pose((*INIT[:3], 1.4))
+    assert closed[0] == pytest.approx(opened[0], abs=1e-9)
+    assert closed[1] == pytest.approx(opened[1], abs=1e-9)
+    moved = _camera_pose((0.5, *INIT[1:]))
+    assert moved[0] != pytest.approx(closed[0], abs=1e-3)
+
+
+def test_wrist_camera_looks_along_the_forearm_and_slightly_down() -> None:
+    position, forward = _camera_pose(INIT)  # forearm horizontal, pointing along +x
+    tcp_x, _, tcp_z = firmware_fk(0.0, 0.0, math.pi / 2)
+    assert forward[0] > 0.9  # looks forward
+    assert forward[2] < 0  # tilted down
+    assert position[2] > 0.123 + tcp_z  # above the forearm
+    assert position[0] < 0.01 + tcp_x  # behind the tool centre point

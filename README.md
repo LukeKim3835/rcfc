@@ -12,6 +12,7 @@ simulation-first workflow (MuJoCo), a strict safety layer, and measured real-wor
 > [docs/PROGRESS.md](docs/PROGRESS.md) for the current state.
 
 ![MuJoCo model of the RoArm-M2-S in three poses](docs/images/mujoco_roarm_m2s.png)
+![Scene view and simulated wrist-camera view](docs/images/mujoco_wrist_camera.png)
 
 RCFC is an independent rebuild, by Luke Kim, of a concept first explored in a university
 group project. What came from that project and what is new is set out in

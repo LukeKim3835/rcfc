@@ -64,6 +64,7 @@ uv run rcfc sim-demo          # headless, simulated time: prints poses and TCP p
 uv run rcfc sim-demo --view   # opens the MuJoCo viewer, real time; close the window to exit
 uv run python -m mujoco.viewer --mjcf src/rcfc/sim/models/roarm_m2s.xml   # free play with sliders
 uv run python tools/check_mjcf_against_urdf.py   # model vs official URDF (needs internet)
+uv run --with pillow python tools/render_model.py   # re-render docs/images (Linux: MUJOCO_GL=egl)
 ```
 
 In the free-play viewer, open the *Control* panel on the right and drag the actuator

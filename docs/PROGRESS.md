@@ -40,14 +40,16 @@ _Last updated: 2026-12-16_
 - 2A: `MuJoCoRobotArm` under the common contract; `create_robot` builds it for
   `backend = "mujoco"`; tracking-error and settle-timeout faults; floor contact.
 - 2A: `rcfc sim-demo [--view]`; `tools/check_mjcf_against_urdf.py`; CI installs MuJoCo.
+- 2A: wrist camera in the model (forearm-mounted behind the gripper; mount, tilt and FOV
+  assumed); `tools/render_model.py` renders the docs images incl. the camera view.
 
 ## Verified tests
 
 - 2026-12-16, 1A, Linux, Python 3.12.3: 24 passed; CI green on Ubuntu and Windows.
 - 2026-12-16, 1B, Linux, Python 3.12.3: `uv run pytest` → 71 passed; `ruff check` and
   `ruff format --check` clean; `rcfc mock-demo` run in all four modes.
-- 2026-12-16, 2A, Linux, Python 3.12.3, MuJoCo 4.1.0: `uv run pytest` → 91 passed
-  (20 MuJoCo tests); without MuJoCo installed → 70 passed, 3 skipped. Ruff clean.
+- 2026-12-16, 2A, Linux, Python 3.12.3, MuJoCo 4.1.0: `uv run pytest` → 93 passed
+  (22 MuJoCo tests); without MuJoCo installed → 70 passed, 3 skipped. Ruff clean.
   `tools/check_mjcf_against_urdf.py` → max TCP difference 0.000000 mm (500 poses).
   `rcfc sim-demo` headless and `--view` (under Xvfb, auto-closed) both completed; the
   viewer has not yet been tried on the Windows laptop.
@@ -81,12 +83,13 @@ _Last updated: 2026-12-16_
 | 2026-12-16 | Project name RCFC, package `rcfc`, public GitHub repo | Confirmed |
 | 2026-12-16 | ROS 2, learned policies, VLA are future work | Confirmed |
 | 2026-12-16 | Physical 12 V e-stop is part of the MVP | Confirmed |
-| 2026-12-16 | Wrist camera + stringless toy; fixed webcam is stretch | Provisional until 12/22 |
+| 2026-12-16 | Wrist camera + stringless toy; fixed webcam is stretch | Wrist camera confirmed 12/16; rest provisional until 12/22 |
 | 2026-12-16 | Home LAN + token auth; VPN access is stretch | Provisional until 12/22 |
 | 2026-12-16 | pydantic for config validation (also used by FastAPI later) | Confirmed (1A) |
 | 2026-12-16 | Unattended monitoring: slow camera aiming allowed (25 % speed), no play; real arm only after validation | Confirmed (Luke) |
 | 2026-12-16 | Robot interface: non-blocking `move_joints` + `wait_until_idle`; one motion at a time; safety as a wrapper (`SafetyGuard`) | Confirmed (1B merged) |
 | 2026-12-16 | Joint names/angles follow the official URDF (`base, shoulder, elbow, gripper`); the arm is modelled with its standard gripper as delivered | Proposed (2A) |
+| 2026-12-16 | Wrist camera fixed on the forearm just behind the gripper (not on the moving jaw) | Confirmed (Luke) |
 | 2026-12-16 | Model uses primitive shapes, not Waveshare's meshes (no license file in `roarm_ws`) | Proposed (2A) |
 
 ## Next recommended task
@@ -94,6 +97,7 @@ _Last updated: 2026-12-16_
 **When the arm arrives:** the read-only checks in HARDWARE.md's arrival checklist
 (dimensions, joint angles at the mechanical stops, directions) — no motion needed.
 **Then Milestone 2B — kinematics:** forward kinematics in our own code (checked against
-the MuJoCo model), analytical and Jacobian IK, workspace plot. Decide where the wrist
-camera mounts (gripper jaw vs. forearm) so it can be added to the model.
+the MuJoCo model), analytical and Jacobian IK, workspace plot, and the camera frame in
+the kinematics (camera pose from base/shoulder/elbow). Choose the actual camera (FOV) and
+bracket (riser height, tilt) so the model's placeholders can be replaced.
 In parallel (3A): YOLO cat detection on recorded video.
