@@ -20,16 +20,17 @@ allow_physical_actuation = false
 # hardware checks in docs/SAFETY.md have passed. No effect on mock/MuJoCo backends.
 unattended_motion_validated = false
 
-# Joint limits, in order from base to wrist. The built-in defaults are PLACEHOLDERS for
-# the mock/simulation backends (base, shoulder, elbow, wrist; see src/rcfc/config.py).
-# The waveshare backend refuses to start unless limits are given here explicitly,
-# from verified values recorded in docs/HARDWARE.md:
+# Joint limits, in order: base, shoulder, elbow, gripper. The built-in defaults are
+# RoArm-M2-S values from official Waveshare sources, NOT yet verified on our unit (sources
+# and conventions: docs/HARDWARE.md; values: src/rcfc/config.py). They serve the mock and
+# MuJoCo backends. The waveshare backend refuses to start unless limits are given here
+# explicitly, from values verified on the real arm, e.g.:
 #
 # [[robot.joints]]
 # name = "base"
-# lower_rad = -3.14
-# upper_rad = 3.14
-# max_velocity_rad_s = 1.0
+# lower_rad = -3.1416
+# upper_rad = 3.1416
+# max_velocity_rad_s = 4.18
 
 [logging]
 level = "INFO"

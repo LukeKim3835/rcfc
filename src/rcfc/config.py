@@ -74,20 +74,49 @@ class JointConfig(_Section):
         return JointLimit(self.name, self.lower_rad, self.upper_rad, self.max_velocity_rad_s)
 
 
-# PLACEHOLDER limits for the mock and simulation backends only. These are NOT RoArm-M2-S
-# values: real limits must come from official documentation or measurement (Milestone 5)
-# and be set explicitly in the config file for the physical backend.
-_PLACEHOLDER_JOINTS = (
-    JointConfig(name="base", lower_rad=-3.14, upper_rad=3.14, max_velocity_rad_s=1.0),
-    JointConfig(name="shoulder", lower_rad=-1.57, upper_rad=1.57, max_velocity_rad_s=1.0),
-    JointConfig(name="elbow", lower_rad=-1.0, upper_rad=3.14, max_velocity_rad_s=1.0),
-    JointConfig(name="wrist", lower_rad=-1.57, upper_rad=1.57, max_velocity_rad_s=1.0),
+# Default joint limits: Waveshare RoArm-M2-S values from official sources, NOT yet
+# verified on our unit (status "Vendor" in docs/HARDWARE.md, which gives the source of
+# each number). Joint angles use the URDF/firmware convention documented there.
+#
+# * Range: the narrower of the official URDF (roarm_ws) and the firmware clamp (roarm_m2).
+# * max_velocity_rad_s: 40 rpm no-load joint speed from the product page (4.19 rad/s),
+#   rounded down. This is a hardware ceiling, not a comfortable speed: each operational
+#   mode scales it down further (rcfc.safety.modes).
+#
+# The physical backend still refuses to start unless limits are set explicitly in the
+# config file, after they have been checked on the real arm (Milestone 5).
+VENDOR_MAX_VELOCITY_RAD_S = 4.18
+_VENDOR_JOINTS = (
+    JointConfig(
+        name="base",
+        lower_rad=-3.1416,
+        upper_rad=3.1416,
+        max_velocity_rad_s=VENDOR_MAX_VELOCITY_RAD_S,
+    ),
+    JointConfig(
+        name="shoulder",
+        lower_rad=-1.5708,
+        upper_rad=1.5708,
+        max_velocity_rad_s=VENDOR_MAX_VELOCITY_RAD_S,
+    ),
+    JointConfig(
+        name="elbow",
+        lower_rad=-0.7854,
+        upper_rad=2.95,
+        max_velocity_rad_s=VENDOR_MAX_VELOCITY_RAD_S,
+    ),
+    JointConfig(
+        name="gripper",
+        lower_rad=0.0,
+        upper_rad=1.5,
+        max_velocity_rad_s=VENDOR_MAX_VELOCITY_RAD_S,
+    ),
 )
 
 
 class RobotConfig(_Section):
     backend: RobotBackend = RobotBackend.MOCK
-    joints: tuple[JointConfig, ...] = _PLACEHOLDER_JOINTS
+    joints: tuple[JointConfig, ...] = _VENDOR_JOINTS
     # Set to true only after unattended motion has been validated on the real arm
     # (docs/SAFETY.md). Has no effect on simulated backends.
     unattended_motion_validated: bool = False
@@ -132,7 +161,8 @@ class Config(_Section):
             if "joints" not in self.robot.model_fields_set:
                 raise ValueError(
                     "the 'waveshare' backend requires [[robot.joints]] limits set explicitly "
-                    "from verified values; the built-in limits are placeholders"
+                    "from values verified on the real arm; the built-in limits are unverified "
+                    "vendor values"
                 )
             if not self.robot.serial_port:
                 raise ValueError("the 'waveshare' backend requires robot.serial_port to be set")

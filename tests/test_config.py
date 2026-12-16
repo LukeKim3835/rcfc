@@ -127,7 +127,7 @@ def test_malformed_toml_raises_config_error(tmp_path: Path) -> None:
         (
             'mode = "hardware_test"\n[robot]\nbackend = "waveshare"\n'
             'allow_physical_actuation = true\nserial_port = "COM3"\n',
-            "placeholders",
+            "unverified",
         ),
         (
             '[robot]\nbackend = "mock"\nallow_physical_actuation = true\n',
@@ -157,9 +157,12 @@ def test_invalid_joint_limits_are_rejected(tmp_path: Path, joints: str, message:
         load_config(write(tmp_path, body))
 
 
-def test_default_joints_are_placeholders_containing_zero() -> None:
-    for joint in Config().robot.joints:
+def test_default_joints_are_the_roarm_m2s_vendor_values() -> None:
+    joints = Config().robot.joints
+    assert [j.name for j in joints] == ["base", "shoulder", "elbow", "gripper"]
+    for joint in joints:
         assert joint.to_limit().contains(0.0)
+        assert joint.max_velocity_rad_s == pytest.approx(4.18)
 
 
 def test_config_is_immutable() -> None:
