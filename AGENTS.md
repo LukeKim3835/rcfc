@@ -55,6 +55,7 @@ uv run ruff check .        # lint
 uv run ruff format .       # format
 uv run rcfc info           # resolved configuration
 uv run rcfc mock-demo      # mock arm + safety guard scenarios
+uv run rcfc sim-demo       # MuJoCo arm model (needs --extra sim); --view opens the viewer
 ```
 
 ## Conventions
@@ -66,7 +67,11 @@ uv run rcfc mock-demo      # mock arm + safety guard scenarios
   Unknown keys are errors.
 - Use `rcfc.log.get_logger(__name__)`; pass structured data via `extra={"data": {...}}`.
 - Tests that need hardware use `@pytest.mark.hardware` and never run in CI. Tests that need
-  MuJoCo use `@pytest.mark.sim`.
+  MuJoCo use `@pytest.mark.sim` and `pytest.importorskip("mujoco")`; CI installs the `sim`
+  extra so they run there.
+- Joint order and angle conventions: `base, shoulder, elbow, gripper`, URDF convention
+  (docs/HARDWARE.md). The MJCF model is `src/rcfc/sim/models/roarm_m2s.xml`; after changing
+  its kinematics run `tools/check_mjcf_against_urdf.py`.
 - Avoid new dependencies unless they clearly pay for themselves; heavy ones go in optional
   extras.
 - Do not duplicate information across docs; link instead.

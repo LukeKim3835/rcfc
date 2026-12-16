@@ -44,3 +44,12 @@ def test_mock_demo(mode: str, capsys: pytest.CaptureFixture[str]) -> None:
     out = capsys.readouterr().out
     assert "REJECTED" in out
     assert "no automatic homing" in out
+
+
+@pytest.mark.sim
+def test_sim_demo(capsys: pytest.CaptureFixture[str]) -> None:
+    pytest.importorskip("mujoco")
+    assert main(["sim-demo"]) == 0
+    out = capsys.readouterr().out
+    assert out.count("reached") == 5
+    assert "FAULT: arm faulted" in out  # the deliberate move into the floor

@@ -37,7 +37,7 @@ explicitly, otherwise the configuration is rejected:
 2. `mode` is not `simulation`
 3. `robot.allow_physical_actuation = true`
 4. `robot.serial_port` is set (never auto-detected)
-5. `[[robot.joints]]` limits are given explicitly (the built-in ones are placeholders)
+5. `[[robot.joints]]` limits are given explicitly (the built-in ones are unverified vendor values)
 
 ## Rules
 
