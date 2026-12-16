@@ -4,7 +4,7 @@ _Last updated: 2026-12-16_
 
 ## Current milestone
 
-**Milestone 2B — Robot kinematics** (week 1, ahead of plan). In review.
+**Milestone 2C — Motion planning** (week 1, ahead of plan). In review.
 
 ## Completed milestones
 
@@ -14,6 +14,7 @@ _Last updated: 2026-12-16_
 | 1A — Project foundation | 2026-12-16 | PR #1 merged |
 | 1B — Robot abstraction | 2026-12-16 | PR #2 merged |
 | 2A — MuJoCo fundamentals | 2026-12-16 | PR #3 merged |
+| 2B — Robot kinematics | 2026-12-16 | PR #4 merged |
 
 ## Implemented functionality
 
@@ -49,6 +50,14 @@ _Last updated: 2026-12-16_
   any forearm point, `camera_look_at`, pinhole projection. Explained in KINEMATICS.md.
 - 2B: `rcfc fk` / `rcfc ik` commands; `tools/plot_workspace.py` (workspace and
   manipulability plot); look-at render in `tools/render_model.py`.
+- 2C: `rcfc.robot.trajectory`: minimum-jerk joint trajectories (all backends now follow
+  them for `move_joints`), duration from velocity/acceleration limits, sampled
+  trajectories, `cartesian_line` (straight TCP line via IK, branch-continuous).
+- 2C: `RobotArm.execute_trajectory`; `validate_trajectory`; optional per-joint
+  `max_acceleration_rad_s2`; numpy is now a core dependency.
+- 2C: `rcfc.robot.collision`: capsule model (table + base self-collision), checked by the
+  guard on every commanded path; `sim-demo` shows a refused move into the table;
+  `tools/plot_motion.py`. Explained in MOTION.md.
 
 ## Verified tests
 
@@ -64,6 +73,10 @@ _Last updated: 2026-12-16_
   over 200 configurations to 1e-12 m, Jacobian vs finite differences, analytical IK
   round trip over 300 configurations, numerical vs analytical IK, camera look-at centres
   the target to 0.05 px). Ruff clean. Look-at render: target centred, IK error 0.002 mm.
+- 2026-12-16, 2C, Linux: `uv run pytest` → 138 passed (111 passed, 5 skipped without
+  MuJoCo). Collision checker vs MuJoCo over 20,000 random configurations:
+  no missed collision (MuJoCo 2,773, ours 3,012 at zero margin). Simulated straight line:
+  max TCP lag 4.9 mm, final error 0.8 mm (assumed servo gains).
 
 ## Known issues and limitations
 
@@ -76,8 +89,9 @@ _Last updated: 2026-12-16_
   sources disagree on the elbow and gripper ranges (HARDWARE.md). URDF link masses sum
   to about half the stated arm weight, so simulated dynamics are approximate. Servo
   gains in the model are assumed.
-- No self-collision checking: joint limits allow poses where the arm hits itself or the
-  table (the simulation faults on floor contact). Collision checks come in 2C.
+- Collision model covers the table plane and the base only (not upper arm vs forearm, not
+  the cat or other obstacles); environment assumed to be a flat table at the base.
+- Acceleration limits unknown (not checked) until measured on the arm.
 - `rcfc sim-demo --view` was only run under a virtual display (Xvfb) in the cloud, not
   yet on Windows.
 - No watchdog yet (Milestone 5). `wait_until_idle` polls every 10 ms, so with a real
@@ -107,7 +121,6 @@ _Last updated: 2026-12-16_
 
 **When the arm arrives:** the read-only checks in HARDWARE.md's arrival checklist, then
 compare measured joint angles and TCP positions with `rcfc fk`.
-**Milestone 2C — motion planning:** minimum-jerk joint trajectories (validator
-`peak_velocity_factor` 1.875), Cartesian straight-line moves using the IK, acceleration
-limits, table and self-collision checks. Choose the actual camera (FOV) and bracket.
-In parallel (3A): YOLO cat detection on recorded video.
+**Milestone 3A — cat detection** (can start now, no arm needed): YOLO on recorded video,
+precision/recall/latency. **Milestone 5** once the arm is here: Waveshare backend
+streaming the same trajectories. Choose the actual camera (FOV) and bracket.

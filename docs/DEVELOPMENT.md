@@ -66,6 +66,7 @@ uv run python -m mujoco.viewer --mjcf src/rcfc/sim/models/roarm_m2s.xml   # free
 uv run python tools/check_mjcf_against_urdf.py   # model vs official URDF (needs internet)
 uv run --with pillow python tools/render_model.py   # re-render docs/images (Linux: MUJOCO_GL=egl)
 uv run --with matplotlib python tools/plot_workspace.py   # docs/images/workspace.png
+uv run --with matplotlib python tools/plot_motion.py      # docs/images/motion.png
 uv run rcfc fk 0 0 1.5708        # forward kinematics
 uv run rcfc ik 0.3 0.1 0.2       # inverse kinematics (all solutions, limit check)
 ```

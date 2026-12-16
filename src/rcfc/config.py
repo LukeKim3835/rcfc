@@ -64,6 +64,7 @@ class JointConfig(_Section):
     lower_rad: float
     upper_rad: float
     max_velocity_rad_s: float
+    max_acceleration_rad_s2: float | None = None
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -71,7 +72,13 @@ class JointConfig(_Section):
         return self
 
     def to_limit(self) -> JointLimit:
-        return JointLimit(self.name, self.lower_rad, self.upper_rad, self.max_velocity_rad_s)
+        return JointLimit(
+            self.name,
+            self.lower_rad,
+            self.upper_rad,
+            self.max_velocity_rad_s,
+            self.max_acceleration_rad_s2,
+        )
 
 
 # Default joint limits: Waveshare RoArm-M2-S values from official sources, NOT yet

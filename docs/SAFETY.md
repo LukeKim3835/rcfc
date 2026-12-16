@@ -60,7 +60,8 @@ explicitly, otherwise the configuration is rejected:
 | Simulation default, explicit actuation opt-in | Implemented (1A) |
 | Command validation, joint limits, per-joint velocity, mode restrictions | Implemented (1B) |
 | Fault state, explicit fault clearing, no auto-homing or resume (mock) | Implemented (1B) |
-| Acceleration and workspace limits | Planned (2C) |
+| Minimum-jerk motion; acceleration limits (checked once measured values exist) | Implemented (2C) |
+| Table and self-collision checks on every commanded path (RoArm-M2-S capsule model) | Implemented (2C) |
 | Host watchdog, Fault state, no motion after restart | Planned (5) |
 | Physical e-stop | Planned (5, hardware) |
 | Session time limits, supervised-mode gate for play | Planned (7) |

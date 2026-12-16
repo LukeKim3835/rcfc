@@ -38,6 +38,8 @@ class JointLimit:
     lower_rad: float
     upper_rad: float
     max_velocity_rad_s: float
+    # None = unknown and not checked. RoArm-M2-S values are still to be measured.
+    max_acceleration_rad_s2: float | None = None
 
     def __post_init__(self) -> None:
         values = (self.lower_rad, self.upper_rad, self.max_velocity_rad_s)
@@ -47,6 +49,9 @@ class JointLimit:
             raise ValueError(f"joint '{self.name}': lower_rad must be < upper_rad")
         if self.max_velocity_rad_s <= 0:
             raise ValueError(f"joint '{self.name}': max_velocity_rad_s must be > 0")
+        a = self.max_acceleration_rad_s2
+        if a is not None and not (math.isfinite(a) and a > 0):
+            raise ValueError(f"joint '{self.name}': max_acceleration_rad_s2 must be > 0")
 
     def contains(self, position_rad: float) -> bool:
         return self.lower_rad <= position_rad <= self.upper_rad

@@ -116,8 +116,8 @@ _SIM_DEMO_SEQUENCE: tuple[tuple[str, tuple[float, float, float, float], float], 
     ("turn left, open gripper", (1.2, 0.0, 1.5708, 1.2), 2.0),
     ("lean forward, reach down", (1.2, 0.6, 1.9, 1.2), 2.0),
     ("turn right, look up", (-1.2, -0.3, 0.9, 0.0), 3.0),
-    ("into the floor (expect a fault)", (0.0, 1.5708, 2.95, 0.0), 2.0),
-    ("back to init after clearing the fault", (0.0, 0.0, 1.5708, 0.0), 3.0),
+    ("fold into the table (the safety guard must refuse)", (0.0, 1.5708, 2.95, 0.0), 2.0),
+    ("back to init", (0.0, 0.0, 1.5708, 0.0), 3.0),
 )
 
 
@@ -132,7 +132,8 @@ def _cmd_sim_demo(args: argparse.Namespace) -> int:
 
     from rcfc.config import Config, LoggingConfig, RobotBackend, RobotConfig
     from rcfc.robot.clock import FakeClock, SystemClock
-    from rcfc.robot.errors import RobotError, RobotFaultError
+    from rcfc.robot.collision import CollisionChecker
+    from rcfc.robot.errors import CommandRejectedError, RobotError, RobotFaultError
     from rcfc.robot.types import ArmState
     from rcfc.safety.guard import SafetyGuard
     from rcfc.sim.arm import MuJoCoRobotArm
@@ -143,7 +144,7 @@ def _cmd_sim_demo(args: argparse.Namespace) -> int:
     sim = MuJoCoRobotArm(
         [j.to_limit() for j in config.robot.joints], initial_rad=(0, 0, 1.5708, 0), clock=clock
     )
-    arm = SafetyGuard(sim, config.mode)
+    arm = SafetyGuard(sim, config.mode, collision_checker=CollisionChecker())
 
     viewer = None
     if args.view:
@@ -186,6 +187,8 @@ def _cmd_sim_demo(args: argparse.Namespace) -> int:
                     arm.move_joints(target, duration)
                 wait(duration + 2.0)
                 result = "reached"
+            except CommandRejectedError as exc:
+                result = f"REJECTED: {'; '.join(exc.reasons)}"
             except RobotFaultError as exc:
                 result = f"FAULT: {exc}"
             except RobotError as exc:

@@ -66,13 +66,18 @@ tests (`tests/test_mock_arm.py`) are the executable version of it.
 | Capabilities | `backend`, joint limits, `is_physical`, which feedback exists |
 | Errors | Subclasses of `RobotError`; validation failures are `CommandRejectedError` with every violated rule |
 
-Motion is currently linear joint interpolation; smooth trajectories (minimum jerk) arrive
-in 2C, at which point the validator's `peak_velocity_factor` becomes 1.875.
+| `execute_trajectory(traj)` | Follows any `Trajectory` (e.g. a Cartesian line); must start at the current position |
+
+`move_joints` follows a minimum-jerk profile on every backend (zero velocity and
+acceleration at both ends; peak velocity 1.875 × average). The guard validates the actual
+profile and, for the RoArm-M2-S, checks the path for table and self-collisions. Maths and
+rules: [MOTION.md](MOTION.md).
 
 **Safety guard.** `rcfc.robot.factory.create_robot(config)` always returns the backend
 wrapped in `SafetyGuard`, which implements the same interface and runs
-`validate_joint_command` (mode policy, joint limits, NaN/inf, duration, per-joint peak
-velocity) before anything reaches the backend. There is no configuration path to an
+`validate_joint_command` / `validate_trajectory` (mode policy, joint limits, NaN/inf,
+duration, per-joint peak velocity and acceleration) and the collision check before
+anything reaches the backend. There is no configuration path to an
 unguarded arm.
 
 **Time.** Backends take a `Clock` (`SystemClock` or `FakeClock`). The mock computes its

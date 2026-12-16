@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from rcfc.config import Config, RobotBackend
 from rcfc.robot.clock import Clock
+from rcfc.robot.collision import CollisionChecker
 from rcfc.robot.mock import MockRobotArm
 from rcfc.safety.guard import SafetyGuard
+
+ROARM_JOINT_NAMES = ("base", "shoulder", "elbow", "gripper")
 
 
 def create_robot(config: Config, clock: Clock | None = None) -> SafetyGuard:
@@ -34,8 +37,12 @@ def create_robot(config: Config, clock: Clock | None = None) -> SafetyGuard:
     else:  # pragma: no cover - exhaustive over RobotBackend
         raise ValueError(f"unknown backend {backend}")
 
+    # The collision model describes the RoArm-M2-S; use it whenever the configured joints
+    # are that arm's joints.
+    checker = CollisionChecker() if arm.capabilities.joint_names == ROARM_JOINT_NAMES else None
     return SafetyGuard(
         arm,
         config.mode,
         unattended_motion_validated=config.robot.unattended_motion_validated,
+        collision_checker=checker,
     )

@@ -70,6 +70,8 @@ uv run rcfc fk 0 0 1.5708  # forward kinematics; `rcfc ik X Y Z` for inverse
 - Tests that need hardware use `@pytest.mark.hardware` and never run in CI. Tests that need
   MuJoCo use `@pytest.mark.sim` and `pytest.importorskip("mujoco")`; CI installs the `sim`
   extra so they run there.
+- Every motion goes through `rcfc.robot.trajectory` objects (minimum jerk for
+  `move_joints`); the guard checks limits and collisions on the path (docs/MOTION.md).
 - Joint order and angle conventions: `base, shoulder, elbow, gripper`, URDF convention
   (docs/HARDWARE.md). The MJCF model is `src/rcfc/sim/models/roarm_m2s.xml`; after changing
   its kinematics run `tools/check_mjcf_against_urdf.py`, and keep
