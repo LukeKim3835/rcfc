@@ -37,10 +37,29 @@ def test_repository_default_file_matches_builtin_defaults() -> None:
     assert load_config(REPO_ROOT / "configs" / "default.toml") == Config()
 
 
-def test_hardware_example_is_valid_and_enables_actuation() -> None:
-    config = load_config(REPO_ROOT / "configs" / "hardware_test.example.toml")
-    assert config.mode is OperationalMode.HARDWARE_TEST
+def test_hardware_example_is_rejected_until_verified_limits_are_added() -> None:
+    with pytest.raises(ConfigError, match=r"robot\.joints"):
+        load_config(REPO_ROOT / "configs" / "hardware_test.example.toml")
+
+
+HARDWARE_JOINTS = """
+[[robot.joints]]
+name = "j1"
+lower_rad = -1.0
+upper_rad = 1.0
+max_velocity_rad_s = 0.5
+"""
+
+
+def test_complete_hardware_config_enables_actuation(tmp_path: Path) -> None:
+    path = write(
+        tmp_path,
+        'mode = "hardware_test"\n[robot]\nbackend = "waveshare"\n'
+        'allow_physical_actuation = true\nserial_port = "COM3"\n' + HARDWARE_JOINTS,
+    )
+    config = load_config(path)
     assert config.physical_actuation_enabled is True
+    assert [j.name for j in config.robot.joints] == ["j1"]
 
 
 def test_load_from_file(tmp_path: Path) -> None:
@@ -102,8 +121,13 @@ def test_malformed_toml_raises_config_error(tmp_path: Path) -> None:
         ),
         (
             'mode = "hardware_test"\n[robot]\nbackend = "waveshare"\n'
-            "allow_physical_actuation = true\n",
+            "allow_physical_actuation = true\n" + HARDWARE_JOINTS,
             "serial_port",
+        ),
+        (
+            'mode = "hardware_test"\n[robot]\nbackend = "waveshare"\n'
+            'allow_physical_actuation = true\nserial_port = "COM3"\n',
+            "placeholders",
         ),
         (
             '[robot]\nbackend = "mock"\nallow_physical_actuation = true\n',
@@ -116,6 +140,26 @@ def test_physical_actuation_requires_every_explicit_opt_in(
 ) -> None:
     with pytest.raises(ConfigError, match=message):
         load_config(write(tmp_path, toml))
+
+
+@pytest.mark.parametrize(
+    ("joints", "message"),
+    [
+        ("", "must not be empty"),
+        (HARDWARE_JOINTS + HARDWARE_JOINTS, "unique"),
+        (HARDWARE_JOINTS.replace("upper_rad = 1.0", "upper_rad = -2.0"), "lower_rad"),
+        (HARDWARE_JOINTS.replace("0.5", "0.0"), "max_velocity"),
+    ],
+)
+def test_invalid_joint_limits_are_rejected(tmp_path: Path, joints: str, message: str) -> None:
+    body = "[robot]\njoints = []\n" if joints == "" else joints
+    with pytest.raises(ConfigError, match=message):
+        load_config(write(tmp_path, body))
+
+
+def test_default_joints_are_placeholders_containing_zero() -> None:
+    for joint in Config().robot.joints:
+        assert joint.to_limit().contains(0.0)
 
 
 def test_config_is_immutable() -> None:

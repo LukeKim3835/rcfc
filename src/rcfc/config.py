@@ -20,6 +20,8 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from rcfc.robot.types import JointLimit
+
 CONFIG_ENV_VAR = "RCFC_CONFIG"
 
 
@@ -57,8 +59,38 @@ class _Section(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class JointConfig(_Section):
+    name: str
+    lower_rad: float
+    upper_rad: float
+    max_velocity_rad_s: float
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        self.to_limit()  # reuse JointLimit's checks
+        return self
+
+    def to_limit(self) -> JointLimit:
+        return JointLimit(self.name, self.lower_rad, self.upper_rad, self.max_velocity_rad_s)
+
+
+# PLACEHOLDER limits for the mock and simulation backends only. These are NOT RoArm-M2-S
+# values: real limits must come from official documentation or measurement (Milestone 5)
+# and be set explicitly in the config file for the physical backend.
+_PLACEHOLDER_JOINTS = (
+    JointConfig(name="base", lower_rad=-3.14, upper_rad=3.14, max_velocity_rad_s=1.0),
+    JointConfig(name="shoulder", lower_rad=-1.57, upper_rad=1.57, max_velocity_rad_s=1.0),
+    JointConfig(name="elbow", lower_rad=-1.0, upper_rad=3.14, max_velocity_rad_s=1.0),
+    JointConfig(name="wrist", lower_rad=-1.57, upper_rad=1.57, max_velocity_rad_s=1.0),
+)
+
+
 class RobotConfig(_Section):
     backend: RobotBackend = RobotBackend.MOCK
+    joints: tuple[JointConfig, ...] = _PLACEHOLDER_JOINTS
+    # Set to true only after unattended motion has been validated on the real arm
+    # (docs/SAFETY.md). Has no effect on simulated backends.
+    unattended_motion_validated: bool = False
     # Must be set deliberately, together with a non-simulation mode, before the
     # physical backend may move the arm.
     allow_physical_actuation: bool = False
@@ -97,6 +129,11 @@ class Config(_Section):
                 raise ValueError(
                     "the 'waveshare' backend requires robot.allow_physical_actuation = true"
                 )
+            if "joints" not in self.robot.model_fields_set:
+                raise ValueError(
+                    "the 'waveshare' backend requires [[robot.joints]] limits set explicitly "
+                    "from verified values; the built-in limits are placeholders"
+                )
             if not self.robot.serial_port:
                 raise ValueError("the 'waveshare' backend requires robot.serial_port to be set")
         elif self.robot.allow_physical_actuation:
@@ -104,6 +141,11 @@ class Config(_Section):
                 f"robot.allow_physical_actuation = true has no meaning with the "
                 f"'{backend}' backend; remove it to avoid a misleading configuration"
             )
+        names = [j.name for j in self.robot.joints]
+        if len(set(names)) != len(names):
+            raise ValueError(f"robot.joints names must be unique, got {names}")
+        if not names:
+            raise ValueError("robot.joints must not be empty")
         return self
 
     @property
