@@ -216,6 +216,30 @@ def _cmd_sim_demo(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_sim_view(args: argparse.Namespace) -> int:
+    try:
+        import mujoco
+        import mujoco.viewer
+    except ImportError:
+        print("error: MuJoCo is not installed; run: uv sync --extra sim", file=sys.stderr)
+        return 2
+    from rcfc.sim.model import load_model
+
+    model = load_model(meshes=False if args.boxes else None)
+    data = mujoco.MjData(model)
+    init = (0.0, 0.0, 1.5708, 0.0)  # firmware init pose: forearm horizontal, gripper closed
+    data.qpos[:4] = init
+    data.ctrl[:4] = init  # position servos hold the pose until a slider moves
+    mujoco.mj_forward(model, data)
+    variant = "official meshes" if model.nmesh else "bounding boxes (run: rcfc fetch-meshes)"
+    print(f"MuJoCo viewer: RoArm-M2-S, {variant} (simulated)")
+    print("Right panel > Control: drag base / shoulder / elbow / gripper (radians).")
+    print("Left panel > Rendering > Camera: 'wrist_camera' shows the wrist view. Close to exit.")
+    print("No collision checks here: sliders drive the simulated servos directly.")
+    mujoco.viewer.launch(model, data)
+    return 0
+
+
 def _cmd_fk(args: argparse.Namespace) -> int:
     import numpy as np
 
@@ -328,6 +352,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--view", action="store_true", help="open the MuJoCo viewer and run in real time"
     )
     sim_demo.set_defaults(func=_cmd_sim_demo)
+
+    sim_view = sub.add_parser(
+        "sim-view", help="open the MuJoCo viewer and move the arm model with sliders"
+    )
+    sim_view.add_argument(
+        "--boxes", action="store_true", help="use the box model even if meshes are fetched"
+    )
+    sim_view.set_defaults(func=_cmd_sim_view)
 
     fk = sub.add_parser("fk", help="forward kinematics for (base, shoulder, elbow) in rad")
     for name in ("base", "shoulder", "elbow"):

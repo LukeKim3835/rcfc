@@ -57,6 +57,7 @@ uv run ruff format .       # format
 uv run rcfc info           # resolved configuration
 uv run rcfc mock-demo      # mock arm + safety guard scenarios
 uv run rcfc sim-demo       # MuJoCo arm model (needs --extra sim); --view opens the viewer
+uv run rcfc sim-view       # MuJoCo viewer with joint sliders (no safety guard, sim only)
 uv run rcfc fk 0 0 1.5708  # forward kinematics; `rcfc ik X Y Z` for inverse
 ```
 
