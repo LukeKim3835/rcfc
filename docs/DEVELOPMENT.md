@@ -56,6 +56,21 @@ uv run rcfc info --config configs/local.toml
 uv add <package>                     # add a dependency (updates uv.lock)
 ```
 
+## Simulation (MuJoCo)
+
+```powershell
+uv sync --extra sim
+uv run rcfc sim-demo          # headless, simulated time: prints poses and TCP positions
+uv run rcfc sim-demo --view   # opens the MuJoCo viewer, real time; close the window to exit
+uv run python -m mujoco.viewer --mjcf src/rcfc/sim/models/roarm_m2s.xml   # free play with sliders
+uv run python tools/check_mjcf_against_urdf.py   # model vs official URDF (needs internet)
+```
+
+In the free-play viewer, open the *Control* panel on the right and drag the actuator
+sliders. On macOS, `--view` needs `mjpython` instead of `python` (MuJoCo requirement).
+Note: `uv sync` without `--extra sim` removes MuJoCo again; use `uv run --extra sim ...`
+or always sync with the extra.
+
 ## Configuration
 
 `configs/default.toml` documents every option and matches the built-in defaults. For

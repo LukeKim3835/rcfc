@@ -55,7 +55,7 @@ tests (`tests/test_mock_arm.py`) are the executable version of it.
 | Topic | Rule |
 | --- | --- |
 | Units | Joint positions rad, velocities rad/s, durations/timeouts/timestamps s |
-| Joint order | Order of `capabilities.joints` (placeholder default: base, shoulder, elbow, wrist) |
+| Joint order | Order of `capabilities.joints` (default: base, shoulder, elbow, gripper; conventions in HARDWARE.md) |
 | States | `DISCONNECTED` → `connect()` → `IDLE` ⇄ `MOVING`; any → `FAULT` |
 | `connect()` | Never moves the arm |
 | `move_joints(target, duration)` | Non-blocking: validates, starts the motion, returns. One motion at a time; a second raises `RobotBusyError` |
@@ -77,6 +77,13 @@ unguarded arm.
 
 **Time.** Backends take a `Clock` (`SystemClock` or `FakeClock`). The mock computes its
 position from the clock, so tests are deterministic and need no threads or sleeps.
+
+**MuJoCo backend.** `rcfc.sim.arm.MuJoCoRobotArm` (Milestone 2A) runs the RoArm-M2-S MJCF
+model under the same contract. Joints are driven by position actuators that follow the
+same linear reference as the mock; physics is stepped lazily up to the clock's time, so
+`FakeClock` tests stay deterministic. A motion ends when the joints have settled at the
+target; a joint lagging its reference by more than 0.35 rad (e.g. blocked by the floor)
+or failing to settle within 1 s puts the arm in `FAULT`, holding position.
 
 ## Conventions
 

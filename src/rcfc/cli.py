@@ -4,6 +4,8 @@ Commands:
 
 * ``info``      show the resolved configuration and what it permits.
 * ``mock-demo`` drive the mock arm through accepted, rejected and fault scenarios.
+* ``sim-demo``  move the MuJoCo RoArm-M2-S model through a short sequence
+                (``--view`` opens the MuJoCo viewer and runs in real time).
 * ``check-env`` report Python, platform and optional dependencies (MuJoCo, OpenCV, PyTorch/CUDA).
 """
 
@@ -80,7 +82,7 @@ def _cmd_mock_demo(args: argparse.Namespace) -> int:
     joints = arm.capabilities.joint_names
     policy = arm.policy
     print(f"mode={policy.mode}, velocity scale={policy.velocity_scale}, joints={joints}")
-    print("NOTE: joint limits are placeholders, not RoArm-M2-S values.")
+    print("NOTE: joint limits are RoArm-M2-S vendor values, not yet verified on our arm.")
     k = 1.0 / policy.velocity_scale  # slower modes need longer durations for the same move
     show("connected; connect() never moves the arm")
     attempt("valid move", [0.2, 0.3, 0.5, 0.0], 2.0 * k)
@@ -102,6 +104,107 @@ def _cmd_mock_demo(args: argparse.Namespace) -> int:
         f"telemetry: accepted={t.commands_accepted} rejected={t.commands_rejected} "
         f"faults={len(t.faults)}"
     )
+    return 0
+
+
+# Poses for sim-demo (rad): base, shoulder, elbow, gripper.
+_SIM_DEMO_SEQUENCE: tuple[tuple[str, tuple[float, float, float, float], float], ...] = (
+    ("firmware init pose", (0.0, 0.0, 1.5708, 0.0), 2.0),
+    ("turn left, open gripper", (1.2, 0.0, 1.5708, 1.2), 2.0),
+    ("lean forward, reach down", (1.2, 0.6, 1.9, 1.2), 2.0),
+    ("turn right, look up", (-1.2, -0.3, 0.9, 0.0), 3.0),
+    ("into the floor (expect a fault)", (0.0, 1.5708, 2.95, 0.0), 2.0),
+    ("back to init after clearing the fault", (0.0, 0.0, 1.5708, 0.0), 3.0),
+)
+
+
+def _cmd_sim_demo(args: argparse.Namespace) -> int:
+    try:
+        import mujoco
+    except ImportError:
+        print("error: MuJoCo is not installed; run: uv sync --extra sim", file=sys.stderr)
+        return 2
+    import contextlib
+    import time
+
+    from rcfc.config import Config, LoggingConfig, RobotBackend, RobotConfig
+    from rcfc.robot.clock import FakeClock, SystemClock
+    from rcfc.robot.errors import RobotError, RobotFaultError
+    from rcfc.robot.types import ArmState
+    from rcfc.safety.guard import SafetyGuard
+    from rcfc.sim.arm import MuJoCoRobotArm
+
+    setup_logging(LoggingConfig(level="ERROR", directory=None))
+    config = Config(robot=RobotConfig(backend=RobotBackend.MUJOCO))
+    clock = SystemClock() if args.view else FakeClock()
+    sim = MuJoCoRobotArm(
+        [j.to_limit() for j in config.robot.joints], initial_rad=(0, 0, 1.5708, 0), clock=clock
+    )
+    arm = SafetyGuard(sim, config.mode)
+
+    viewer = None
+    if args.view:
+        import mujoco.viewer
+
+        viewer = mujoco.viewer.launch_passive(sim.model, sim.data)
+
+    def locked() -> contextlib.AbstractContextManager[object]:
+        """The viewer renders from another thread: hold its lock while physics steps."""
+        return viewer.lock() if viewer is not None else contextlib.nullcontext()
+
+    def state() -> ArmState:
+        with locked():
+            return arm.get_status().state
+
+    def wait(timeout_s: float) -> None:
+        """Block until idle, keeping the viewer (if any) in step with the simulation."""
+        deadline = clock.now() + timeout_s
+        while state() is ArmState.MOVING and clock.now() < deadline:
+            if viewer is not None:
+                if not viewer.is_running():
+                    raise KeyboardInterrupt
+                viewer.sync()
+                time.sleep(0.01)
+            else:
+                clock.sleep(0.01)
+        with locked():
+            arm.wait_until_idle(timeout_s=0.0)
+
+    print("MuJoCo RoArm-M2-S demo (simulated; not real-world results)")
+    print("joint limits: RoArm-M2-S vendor values, not yet verified on our arm")
+    arm.connect()
+    t_start = clock.now()
+    try:
+        for label, target, duration in _SIM_DEMO_SEQUENCE:
+            if state() is ArmState.FAULT:
+                arm.clear_fault()
+            try:
+                with locked():
+                    arm.move_joints(target, duration)
+                wait(duration + 2.0)
+                result = "reached"
+            except RobotFaultError as exc:
+                result = f"FAULT: {exc}"
+            except RobotError as exc:
+                result = f"NOT DONE: {exc}"
+            q = ", ".join(f"{x:+.3f}" for x in arm.get_joint_positions())
+            x, y, z = sim.tcp_position()
+            print(f"- {label}: {result}")
+            t = clock.now() - t_start
+            print(f"    q=[{q}] rad  tcp=({x:+.3f}, {y:+.3f}, {z:+.3f}) m  t={t:.2f}s")
+        if viewer is not None:
+            print("Close the viewer window to exit.")
+            while viewer.is_running():
+                with locked():
+                    sim.sync()
+                viewer.sync()
+                time.sleep(0.02)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        arm.disconnect()
+        if viewer is not None:
+            viewer.close()
     return 0
 
 
@@ -151,6 +254,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="operational mode (changes the velocity limit)",
     )
     demo.set_defaults(func=_cmd_mock_demo)
+
+    sim_demo = sub.add_parser("sim-demo", help="move the MuJoCo arm model through a sequence")
+    sim_demo.add_argument(
+        "--view", action="store_true", help="open the MuJoCo viewer and run in real time"
+    )
+    sim_demo.set_defaults(func=_cmd_sim_demo)
 
     check_env = sub.add_parser("check-env", help="report Python and optional dependencies")
     check_env.set_defaults(func=_cmd_check_env)

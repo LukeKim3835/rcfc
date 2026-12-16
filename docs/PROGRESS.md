@@ -4,7 +4,7 @@ _Last updated: 2026-12-16_
 
 ## Current milestone
 
-**Milestone 1B — Robot abstraction** (week 1). In review.
+**Milestone 2A — MuJoCo fundamentals** (week 1, ahead of plan). In review.
 
 ## Completed milestones
 
@@ -12,6 +12,7 @@ _Last updated: 2026-12-16_
 | --- | --- | --- |
 | 0 — Requirements and architecture | 2026-12-16 | Scope, MVP, risks, 12-week plan agreed |
 | 1A — Project foundation | 2026-12-16 | PR #1 merged |
+| 1B — Robot abstraction | 2026-12-16 | PR #2 merged |
 
 ## Implemented functionality
 
@@ -31,12 +32,25 @@ _Last updated: 2026-12-16_
 - 1B: joint limits in config (placeholders for mock/sim; explicit verified limits
   required for the physical backend); `unattended_motion_validated` flag.
 - 1B: `rcfc mock-demo` command.
+- 2A: RoArm-M2-S facts collected from official sources with status and source for each
+  value (HARDWARE.md); default joint limits replaced by vendor values (base, shoulder,
+  elbow, gripper; URDF/firmware convention); still unverified on the real arm.
+- 2A: MJCF model `src/rcfc/sim/models/roarm_m2s.xml` (kinematics and inertias from the
+  official URDF, bounding-box shapes, position-servo actuators with assumed gains).
+- 2A: `MuJoCoRobotArm` under the common contract; `create_robot` builds it for
+  `backend = "mujoco"`; tracking-error and settle-timeout faults; floor contact.
+- 2A: `rcfc sim-demo [--view]`; `tools/check_mjcf_against_urdf.py`; CI installs MuJoCo.
 
 ## Verified tests
 
 - 2026-12-16, 1A, Linux, Python 3.12.3: 24 passed; CI green on Ubuntu and Windows.
 - 2026-12-16, 1B, Linux, Python 3.12.3: `uv run pytest` → 71 passed; `ruff check` and
   `ruff format --check` clean; `rcfc mock-demo` run in all four modes.
+- 2026-12-16, 2A, Linux, Python 3.12.3, MuJoCo 4.1.0: `uv run pytest` → 91 passed
+  (20 MuJoCo tests); without MuJoCo installed → 70 passed, 3 skipped. Ruff clean.
+  `tools/check_mjcf_against_urdf.py` → max TCP difference 0.000000 mm (500 poses).
+  `rcfc sim-demo` headless and `--view` (under Xvfb, auto-closed) both completed; the
+  viewer has not yet been tried on the Windows laptop.
 
 ## Known issues and limitations
 
@@ -44,7 +58,15 @@ _Last updated: 2026-12-16_
   DEVELOPMENT.md). To be fixed in 3A with a CUDA 12.8 index.
 - No license chosen yet.
 - Mock motion is linear interpolation with no acceleration limit; smooth profiles and
-  acceleration checks come in 2C. Joint limits are placeholders, not RoArm values.
+  acceleration checks come in 2C.
+- Joint limits and model parameters are vendor values, not yet verified on our arm; the
+  sources disagree on the elbow and gripper ranges (HARDWARE.md). URDF link masses sum
+  to about half the stated arm weight, so simulated dynamics are approximate. Servo
+  gains in the model are assumed.
+- No self-collision checking: joint limits allow poses where the arm hits itself or the
+  table (the simulation faults on floor contact). Collision checks come in 2C.
+- `rcfc sim-demo --view` was only run under a virtual display (Xvfb) in the cloud, not
+  yet on Windows.
 - No watchdog yet (Milestone 5). `wait_until_idle` polls every 10 ms, so with a real
   clock it can return up to one poll late.
 - Luke's role in the earlier group project is not yet written (PROJECT_OVERVIEW.md).
@@ -63,11 +85,15 @@ _Last updated: 2026-12-16_
 | 2026-12-16 | Home LAN + token auth; VPN access is stretch | Provisional until 12/22 |
 | 2026-12-16 | pydantic for config validation (also used by FastAPI later) | Confirmed (1A) |
 | 2026-12-16 | Unattended monitoring: slow camera aiming allowed (25 % speed), no play; real arm only after validation | Confirmed (Luke) |
-| 2026-12-16 | Robot interface: non-blocking `move_joints` + `wait_until_idle`; one motion at a time; safety as a wrapper (`SafetyGuard`) | Proposed (1B) |
+| 2026-12-16 | Robot interface: non-blocking `move_joints` + `wait_until_idle`; one motion at a time; safety as a wrapper (`SafetyGuard`) | Confirmed (1B merged) |
+| 2026-12-16 | Joint names/angles follow the official URDF (`base, shoulder, elbow, gripper`); the arm is modelled with its standard gripper as delivered | Proposed (2A) |
+| 2026-12-16 | Model uses primitive shapes, not Waveshare's meshes (no license file in `roarm_ws`) | Proposed (2A) |
 
 ## Next recommended task
 
-**Milestone 2A — MuJoCo fundamentals:** check Waveshare's `roarm_ws` for an official
-RoArm-M2 URDF/meshes, build a first MJCF model (labelled approximate if needed), render
-and control joints, and implement `MuJoCoRobotArm` against the same interface contract.
+**When the arm arrives:** the read-only checks in HARDWARE.md's arrival checklist
+(dimensions, joint angles at the mechanical stops, directions) — no motion needed.
+**Then Milestone 2B — kinematics:** forward kinematics in our own code (checked against
+the MuJoCo model), analytical and Jacobian IK, workspace plot. Decide where the wrist
+camera mounts (gripper jaw vs. forearm) so it can be added to the model.
 In parallel (3A): YOLO cat detection on recorded video.
