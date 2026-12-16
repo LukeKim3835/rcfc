@@ -1,0 +1,13 @@
+# Example: Hardware Test Mode with the physical RoArm-M2-S.
+# Copy to configs/local.toml and edit. Read docs/SAFETY.md first:
+# no animals within reach, physical e-stop within arm's reach, manual supervision.
+#
+# NOTE: the Waveshare backend does not exist yet (Milestone 5). Until then this
+# configuration validates but nothing can drive the arm.
+
+mode = "hardware_test"
+
+[robot]
+backend = "waveshare"
+allow_physical_actuation = true
+serial_port = "COM3"  # check Device Manager > Ports (COM & LPT)

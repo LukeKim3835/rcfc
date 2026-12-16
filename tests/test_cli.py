@@ -1,0 +1,38 @@
+from pathlib import Path
+
+import pytest
+
+from rcfc import __version__
+from rcfc.cli import main
+
+
+def test_info_with_defaults(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)  # keep runs/logs out of the repository
+    monkeypatch.delenv("RCFC_CONFIG", raising=False)
+    assert main(["info"]) == 0
+    out = capsys.readouterr().out
+    assert "mode:               simulation" in out
+    assert "physical actuation: disabled" in out
+
+
+def test_info_reports_invalid_config(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    bad = tmp_path / "bad.toml"
+    bad.write_text('mode = "turbo"\n', encoding="utf-8")
+    assert main(["info", "--config", str(bad)]) == 2
+    assert "invalid configuration" in capsys.readouterr().err
+
+
+def test_check_env_runs_without_optional_dependencies(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["check-env"]) == 0
+    out = capsys.readouterr().out
+    assert f"rcfc     {__version__}" in out
+    assert "mujoco" in out
+
+
+def test_version_flag(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["--version"])
+    assert exc.value.code == 0
+    assert __version__ in capsys.readouterr().out
