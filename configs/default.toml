@@ -1,0 +1,26 @@
+# RCFC default configuration.
+#
+# Every value here equals the built-in default in src/rcfc/config.py; this file exists
+# to document the options. For local changes, copy it to configs/local.toml (git-ignored)
+# and run:  uv run rcfc info --config configs/local.toml
+# or set the RCFC_CONFIG environment variable to the file path.
+
+# simulation | hardware_test | supervised_interaction | unattended_monitoring
+# See docs/SAFETY.md for what each mode allows.
+mode = "simulation"
+
+[robot]
+# mock | mujoco | waveshare
+backend = "mock"
+# Physical actuation requires ALL of: backend = "waveshare", a non-simulation mode,
+# allow_physical_actuation = true, and serial_port set. Never commit a file that enables it.
+allow_physical_actuation = false
+# serial_port = "COM3"
+
+[logging]
+level = "INFO"
+# JSON-lines log files, one per run. Remove the key to disable file logging.
+directory = "runs/logs"
+
+[paths]
+data_dir = "data"

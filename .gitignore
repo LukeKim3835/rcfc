@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local config and generated data
+configs/local*.toml
+data/
+runs/
+
+# Model weights and media (keep the repo small; document download steps instead)
+*.pt
+*.onnx
+*.mp4
+*.avi
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
