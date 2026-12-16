@@ -63,7 +63,7 @@ uv sync --extra sim
 uv run rcfc fetch-meshes      # once: official arm meshes (pinned commit, SHA-256 checked)
 uv run rcfc sim-demo          # headless, simulated time: prints poses and TCP positions
 uv run rcfc sim-demo --view   # opens the MuJoCo viewer, real time; close the window to exit
-uv run python -m mujoco.viewer --mjcf src/rcfc/sim/models/roarm_m2s.xml   # free play with sliders
+uv run rcfc sim-view          # free play: move the joints with sliders (meshes if fetched)
 uv run python tools/check_mjcf_against_urdf.py   # model vs official URDF (needs internet)
 uv run --with pillow python tools/render_model.py   # re-render docs/images (Linux: MUJOCO_GL=egl)
 uv run --with matplotlib python tools/plot_workspace.py   # docs/images/workspace.png
@@ -73,11 +73,15 @@ uv run rcfc fk 0 0 1.5708        # forward kinematics
 uv run rcfc ik 0.3 0.1 0.2       # inverse kinematics (all solutions, limit check)
 ```
 
-In the free-play viewer, open the *Control* panel on the right and drag the actuator
-sliders. On macOS, `--view` needs `mjpython` instead of `python` (MuJoCo requirement).
-The free-play command loads the plain MJCF file, which always uses the box shapes; the
-demo, the tools and the tests use `rcfc.sim.model.load_model`, which uses the meshes when
-they have been fetched.
+In `sim-view`, open the *Control* panel on the right and drag the actuator sliders
+(targets for the simulated position servos, in radians); the arm starts in the firmware
+init pose. Pick `wrist_camera` under *Rendering > Camera* (or press `]`) for the wrist
+view. Sliders bypass the safety guard, so nothing stops the model from folding into the
+table there; `sim-demo` shows guarded motion. On macOS, `--view` needs `mjpython` instead of `python` (MuJoCo requirement).
+`sim-view`, `sim-demo`, the tools and the tests use `rcfc.sim.model.load_model`, which uses
+the meshes when they have been fetched (`sim-view --boxes` forces the box model). Opening
+the MJCF file directly (`python -m mujoco.viewer --mjcf src/rcfc/sim/models/roarm_m2s.xml`)
+always shows the boxes.
 
 **Meshes and licensing.** Waveshare's `roarm_ws` repository has no license file, so the
 STL files are not ours to redistribute. `rcfc fetch-meshes` downloads them into

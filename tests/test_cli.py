@@ -62,3 +62,15 @@ def test_fk_and_ik_round_trip(capsys: pytest.CaptureFixture[str]) -> None:
     out = capsys.readouterr().out
     assert "within limits" in out
     assert main(["ik", "2.0", "0.0", "0.0"]) == 1
+
+
+@pytest.mark.sim
+def test_sim_view_opens_the_viewer_on_the_project_model(monkeypatch, capsys) -> None:
+    viewer = pytest.importorskip("mujoco.viewer")
+    opened = {}
+    monkeypatch.setattr(viewer, "launch", lambda model, data: opened.update(model=model, data=data))
+    assert main(["sim-view", "--boxes"]) == 0
+    assert opened["model"].nmesh == 0
+    assert opened["model"].camera("wrist_camera").id >= 0
+    assert list(opened["data"].ctrl) == pytest.approx([0.0, 0.0, 1.5708, 0.0])
+    assert "Control" in capsys.readouterr().out
