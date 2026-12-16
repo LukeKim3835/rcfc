@@ -6,6 +6,9 @@ Commands:
 * ``mock-demo`` drive the mock arm through accepted, rejected and fault scenarios.
 * ``sim-demo``  move the MuJoCo RoArm-M2-S model through a short sequence
                 (``--view`` opens the MuJoCo viewer and runs in real time).
+* ``fk``        forward kinematics: joint angles -> TCP and camera pose.
+* ``ik``        inverse kinematics: TCP position -> every joint solution, and which are
+                within the joint limits.
 * ``check-env`` report Python, platform and optional dependencies (MuJoCo, OpenCV, PyTorch/CUDA).
 """
 
@@ -208,6 +211,41 @@ def _cmd_sim_demo(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_fk(args: argparse.Namespace) -> int:
+    import numpy as np
+
+    from rcfc.robot import kinematics as kin
+
+    q = (args.base, args.shoulder, args.elbow)
+    frames = kin.forward_kinematics(q)
+    np.set_printoptions(precision=4, suppress=True)
+    print(f"q (base, shoulder, elbow) = {q} rad")
+    print(f"tcp position    = {frames.tcp[:3, 3]} m")
+    print(f"camera position = {frames.camera[:3, 3]} m")
+    print(f"camera optical axis (+z) = {frames.camera[:3, 2]}")
+    print("Jacobian dTCP/dq (m/rad):")
+    print(kin.position_jacobian(q))
+    return 0
+
+
+def _cmd_ik(args: argparse.Namespace) -> int:
+    from rcfc.config import Config
+    from rcfc.robot import kinematics as kin
+
+    limits = [j.to_limit() for j in Config().robot.joints]
+    target = (args.x, args.y, args.z)
+    solutions = kin.ik_tcp_analytic(target)
+    print(f"target {target} m: {len(solutions)} analytical solution(s)")
+    for q in solutions:
+        ok = "within limits" if kin.within_limits(q, limits) else "outside limits"
+        angles = ", ".join(f"{v:+.4f}" for v in q)
+        print(f"  (base, shoulder, elbow) = ({angles}) rad  {ok}")
+    if not any(kin.within_limits(q, limits) for q in solutions):
+        print("no reachable solution within the joint limits")
+        return 1
+    return 0
+
+
 def _module_version(name: str) -> str | None:
     try:
         module = importlib.import_module(name)
@@ -260,6 +298,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--view", action="store_true", help="open the MuJoCo viewer and run in real time"
     )
     sim_demo.set_defaults(func=_cmd_sim_demo)
+
+    fk = sub.add_parser("fk", help="forward kinematics for (base, shoulder, elbow) in rad")
+    for name in ("base", "shoulder", "elbow"):
+        fk.add_argument(name, type=float)
+    fk.set_defaults(func=_cmd_fk)
+
+    ik = sub.add_parser("ik", help="inverse kinematics for a TCP position x y z in m")
+    for name in ("x", "y", "z"):
+        ik.add_argument(name, type=float)
+    ik.set_defaults(func=_cmd_ik)
 
     check_env = sub.add_parser("check-env", help="report Python and optional dependencies")
     check_env.set_defaults(func=_cmd_check_env)
