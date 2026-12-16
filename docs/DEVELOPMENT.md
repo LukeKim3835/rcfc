@@ -1,0 +1,76 @@
+# Development
+
+## Environment
+
+Main machine: Windows laptop (RTX 5060), PowerShell, native Python — no WSL2, because
+USB serial and camera access are simpler natively. ROS 2 (future work) would add WSL2 or
+Ubuntu only when needed. CI runs on Ubuntu and Windows.
+
+| Tool | Version | Notes |
+| --- | --- | --- |
+| Python | 3.12 | From python.org (`winget install Python.Python.3.12`) |
+| uv | latest | Creates `.venv`, installs from `uv.lock` |
+| Git | latest | |
+| NVIDIA driver | recent | Needed for CUDA 12.8 (Blackwell GPUs) |
+
+Windows note: Smart App Control blocked uv-managed Python and `mujoco.dll` on the main
+machine and was turned off. If you see `WinError 4551`, this is the cause.
+
+## Setup
+
+```powershell
+git clone https://github.com/lukekim3835/rcfc.git
+cd rcfc
+uv sync                    # core + dev tools into .venv
+uv run rcfc check-env
+```
+
+Optional extras:
+
+```powershell
+uv sync --extra sim                  # MuJoCo
+uv sync --extra vision               # OpenCV
+uv sync --extra sim --extra vision   # both
+```
+
+`uv sync` makes `.venv` match `uv.lock` exactly, so it **removes** packages installed by
+hand. PyTorch is not in the lock file yet (it needs the CUDA 12.8 wheel index and is added
+with detection in Milestone 3A). Until then, install it after syncing:
+
+```powershell
+uv sync --extra sim --extra vision
+uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+uv run rcfc check-env      # should report CUDA and the GPU name
+```
+
+## Everyday commands
+
+```powershell
+uv run pytest                        # all tests
+uv run pytest tests/test_config.py   # one file
+uv run ruff check .                  # lint
+uv run ruff check . --fix            # lint with automatic fixes
+uv run ruff format .                 # format
+uv run rcfc info                     # resolved configuration
+uv run rcfc info --config configs/local.toml
+uv add <package>                     # add a dependency (updates uv.lock)
+```
+
+## Configuration
+
+`configs/default.toml` documents every option and matches the built-in defaults. For
+local settings, copy it to `configs/local.toml` (git-ignored) and pass it with
+`--config`, or set `RCFC_CONFIG`. See [SAFETY.md](SAFETY.md) before enabling hardware.
+
+## Logs and data
+
+- `runs/logs/<run_id>.jsonl`: structured logs, one JSON object per line (git-ignored).
+- `data/`: photos and experiment outputs (git-ignored).
+
+## Workflow
+
+- One branch and pull request per milestone (or smaller). CI must pass before merging.
+- Small, meaningful commits with English messages.
+- Update `docs/PROGRESS.md` at the end of each milestone.
+- Tests needing hardware: `@pytest.mark.hardware` (excluded from CI). Tests needing MuJoCo:
+  `@pytest.mark.sim`.
