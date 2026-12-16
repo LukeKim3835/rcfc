@@ -34,8 +34,10 @@ by configuration; the default is simulation.
 | `rcfc.config` | Typed, validated configuration; actuation opt-in checks | 1A ✔ |
 | `rcfc.log` | Console and JSON-lines logging | 1A ✔ |
 | `rcfc.cli` | `rcfc` command | 1A ✔ |
-| `rcfc.robot` | `RobotArm` interface, joint state, backends, kinematics, trajectories | 1B, 2B, 2C, 5 _planned_ |
-| `rcfc.safety` | Command validation, mode restrictions, limits, watchdog, faults | 1B+ _planned_ |
+| `rcfc.robot` | `RobotArm` interface, value types, `MockRobotArm`, factory | 1B ✔ |
+| `rcfc.robot` (cont.) | Kinematics, trajectories, MuJoCo and Waveshare backends | 2A–2C, 5 _planned_ |
+| `rcfc.safety` | Mode policies, command validation, `SafetyGuard` | 1B ✔ |
+| `rcfc.safety` (cont.) | Workspace limits, watchdog | 2C, 5 _planned_ |
 | `rcfc.sim` | MJCF model, virtual camera, simulated targets, fault injection | 2A, 3B _planned_ |
 | `rcfc.perception` | Camera input, detection, tracking, target selection | 3A, 3B _planned_ |
 | `rcfc.behaviour` | State machine | 6, 7 _planned_ |
@@ -44,6 +46,37 @@ by configuration; the default is simulation.
 
 The PWA frontend (React + TypeScript + Vite) will live in a separate top-level folder
 when Milestone 4 starts.
+
+## Robot interface contract
+
+Defined in `src/rcfc/robot/interface.py`; every backend must follow it, and the mock's
+tests (`tests/test_mock_arm.py`) are the executable version of it.
+
+| Topic | Rule |
+| --- | --- |
+| Units | Joint positions rad, velocities rad/s, durations/timeouts/timestamps s |
+| Joint order | Order of `capabilities.joints` (placeholder default: base, shoulder, elbow, wrist) |
+| States | `DISCONNECTED` → `connect()` → `IDLE` ⇄ `MOVING`; any → `FAULT` |
+| `connect()` | Never moves the arm |
+| `move_joints(target, duration)` | Non-blocking: validates, starts the motion, returns. One motion at a time; a second raises `RobotBusyError` |
+| `wait_until_idle(timeout)` | Blocks; raises `WaitTimeoutError`, `RobotFaultError` or `NotConnectedError` |
+| `stop()` | Always accepted, never raises; holds the current position |
+| Faults | In `FAULT` every motion raises `RobotFaultError`. `clear_fault()` returns to `IDLE` without moving |
+| Restart / reconnect | Interrupted motion is never resumed; no automatic homing |
+| Capabilities | `backend`, joint limits, `is_physical`, which feedback exists |
+| Errors | Subclasses of `RobotError`; validation failures are `CommandRejectedError` with every violated rule |
+
+Motion is currently linear joint interpolation; smooth trajectories (minimum jerk) arrive
+in 2C, at which point the validator's `peak_velocity_factor` becomes 1.875.
+
+**Safety guard.** `rcfc.robot.factory.create_robot(config)` always returns the backend
+wrapped in `SafetyGuard`, which implements the same interface and runs
+`validate_joint_command` (mode policy, joint limits, NaN/inf, duration, per-joint peak
+velocity) before anything reaches the backend. There is no configuration path to an
+unguarded arm.
+
+**Time.** Backends take a `Clock` (`SystemClock` or `FakeClock`). The mock computes its
+position from the clock, so tests are deterministic and need no threads or sleeps.
 
 ## Conventions
 

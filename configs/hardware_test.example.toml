@@ -11,3 +11,13 @@ mode = "hardware_test"
 backend = "waveshare"
 allow_physical_actuation = true
 serial_port = "COM3"  # check Device Manager > Ports (COM & LPT)
+
+# Joint limits are REQUIRED for the physical backend and must be verified values
+# (official docs or measurement, recorded in docs/HARDWARE.md). This example is
+# deliberately incomplete and is rejected until they are filled in, e.g.:
+#
+# [[robot.joints]]
+# name = "base"
+# lower_rad = ...
+# upper_rad = ...
+# max_velocity_rad_s = ...

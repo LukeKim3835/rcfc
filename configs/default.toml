@@ -16,6 +16,20 @@ backend = "mock"
 # allow_physical_actuation = true, and serial_port set. Never commit a file that enables it.
 allow_physical_actuation = false
 # serial_port = "COM3"
+# Physical motion in unattended_monitoring mode also needs this, set only after the
+# hardware checks in docs/SAFETY.md have passed. No effect on mock/MuJoCo backends.
+unattended_motion_validated = false
+
+# Joint limits, in order from base to wrist. The built-in defaults are PLACEHOLDERS for
+# the mock/simulation backends (base, shoulder, elbow, wrist; see src/rcfc/config.py).
+# The waveshare backend refuses to start unless limits are given here explicitly,
+# from verified values recorded in docs/HARDWARE.md:
+#
+# [[robot.joints]]
+# name = "base"
+# lower_rad = -3.14
+# upper_rad = 3.14
+# max_velocity_rad_s = 1.0
 
 [logging]
 level = "INFO"

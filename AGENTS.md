@@ -37,7 +37,8 @@ Read first: `docs/PROGRESS.md` (where we are), then `docs/REQUIREMENTS.md` and
    non-simulation mode, `allow_physical_actuation = true` and a serial port, all set
    explicitly (enforced in `src/rcfc/config.py`). Never weaken this check, never commit a
    config that enables it, and never assume hardware is connected.
-4. Every arm command goes through the safety layer. No automatic homing after a fault, no
+4. Every arm command goes through the safety layer: get arms from
+   `rcfc.robot.factory.create_robot`, which wraps them in `SafetyGuard`. No automatic homing after a fault, no
    resuming interrupted motion after reconnection or reboot.
 5. Learned or adaptive behaviour must stay behind deterministic safety constraints. No
    reinforcement-learning exploration on a live animal.
@@ -53,6 +54,7 @@ uv run pytest              # tests
 uv run ruff check .        # lint
 uv run ruff format .       # format
 uv run rcfc info           # resolved configuration
+uv run rcfc mock-demo      # mock arm + safety guard scenarios
 ```
 
 ## Conventions
