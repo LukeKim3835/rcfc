@@ -12,7 +12,21 @@ Selected by `mode` in the configuration (`rcfc.config.OperationalMode`).
 | `simulation` (default) | Never | — | Algorithm development, fault injection |
 | `hardware_test` | Yes, after explicit opt-in | No animals within reach; operator present | Controlled testing of the real arm |
 | `supervised_interaction` | Yes, after explicit opt-in | A responsible person physically present, able to intervene | Play with approved stringless toys, conservative limits |
-| `unattended_monitoring` | Only validated animal-safe mechanisms | Nobody required | Observation and photography only; no play |
+| `unattended_monitoring` | Camera aiming only, slow; real arm only after validation | Nobody required | Find, track, photograph; no play |
+
+Per-mode policy (`src/rcfc/safety/modes.py`). Velocity scales are fractions of each
+joint's `max_velocity_rad_s`; they are policy choices, revisited after measurement.
+
+| Mode | Motion | Velocity scale | Play | Real arm needs |
+| --- | --- | --- | --- | --- |
+| `simulation` | Yes (sim backends only) | 1.0 | Yes | — (not allowed) |
+| `hardware_test` | Yes | 0.5 | No | actuation opt-in |
+| `supervised_interaction` | Yes | 0.5 | Yes | actuation opt-in |
+| `unattended_monitoring` | Yes | 0.25 | No | actuation opt-in + `unattended_motion_validated = true` |
+
+Decision (Luke, 2026-12-16): unattended monitoring may move the arm to find the cat
+(the original remote use case), slowly and without play; on the real arm only once the
+Milestone 5 safety checks have passed and `unattended_motion_validated` is set.
 
 ## Enabling physical actuation
 
@@ -23,6 +37,7 @@ explicitly, otherwise the configuration is rejected:
 2. `mode` is not `simulation`
 3. `robot.allow_physical_actuation = true`
 4. `robot.serial_port` is set (never auto-detected)
+5. `[[robot.joints]]` limits are given explicitly (the built-in ones are placeholders)
 
 ## Rules
 
@@ -43,8 +58,9 @@ explicitly, otherwise the configuration is rejected:
 | Feature | Status |
 | --- | --- |
 | Simulation default, explicit actuation opt-in | Implemented (1A) |
-| Command validation, joint limits, mode restrictions | Planned (1B) |
-| Velocity, acceleration and workspace limits | Planned (2C) |
+| Command validation, joint limits, per-joint velocity, mode restrictions | Implemented (1B) |
+| Fault state, explicit fault clearing, no auto-homing or resume (mock) | Implemented (1B) |
+| Acceleration and workspace limits | Planned (2C) |
 | Host watchdog, Fault state, no motion after restart | Planned (5) |
 | Physical e-stop | Planned (5, hardware) |
 | Session time limits, supervised-mode gate for play | Planned (7) |

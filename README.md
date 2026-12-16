@@ -6,8 +6,8 @@ A low-cost robotic arm with a wrist-mounted camera that **finds, tracks and phot
 cat** on request from a phone, and supports **supervised, stringless play** — built with a
 simulation-first workflow (MuJoCo), a strict safety layer, and measured real-world results.
 
-> **Status:** Milestone 1A (project foundation). Nothing moves yet, in simulation or on
-> hardware. See [docs/PROGRESS.md](docs/PROGRESS.md) for the current state.
+> **Status:** Milestone 1B (robot abstraction). A mock arm behind the safety guard runs
+> (`uv run rcfc mock-demo`); MuJoCo and the real arm come next. See [docs/PROGRESS.md](docs/PROGRESS.md) for the current state.
 
 RCFC is an independent rebuild, by Luke Kim, of a concept first explored in a university
 group project. What came from that project and what is new is set out in
@@ -41,8 +41,8 @@ src/rcfc/
   config.py      typed configuration; simulation is the default, actuation needs explicit opt-in
   log.py         console + JSON-lines logging with a run id
   cli.py         `rcfc` command-line entry point
-  robot/         robot interface and backends (mock, MuJoCo, Waveshare)   — Milestone 1B+
-  safety/        command validation, modes, limits, watchdog               — Milestone 1B+
+  robot/         RobotArm interface, mock backend, factory (MuJoCo, Waveshare later)
+  safety/        mode policies, command validation, SafetyGuard (watchdog later)
   sim/           MuJoCo model, virtual camera, fault injection             — Milestone 2A+
   perception/    camera, cat detection, tracking                           — Milestone 3A+
   behaviour/     rule-based state machine                                   — Milestone 6+
