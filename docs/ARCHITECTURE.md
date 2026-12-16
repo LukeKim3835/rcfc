@@ -89,9 +89,10 @@ or failing to settle within 1 s puts the arm in `FAULT`, holding position.
 
 - **Units:** SI — metres, radians, seconds. Vendor units are converted only inside the
   hardware backend.
-- **Frames:** `base` (fixed to the arm's mounting), `tool` (end effector), `camera`
-  (optical frame of the wrist camera). Exact definitions are added with the kinematics in
-  Milestone 2B.
+- **Frames:** `base` (fixed to the arm's mounting, +x forward, +z up), `link1`–`link3`
+  (URDF joint frames), `tcp` (gripper tip), `camera` (wrist camera, OpenCV optical
+  convention). Definitions and maths in [KINEMATICS.md](KINEMATICS.md); code in
+  `rcfc.robot.kinematics` (pure NumPy, shared by simulation and hardware).
 - **Configuration:** TOML validated by pydantic; unknown keys are errors.
 - **Extension points:** ROS 2 nodes or learned policies can later replace components at
   the boundaries above without bypassing `safety`.

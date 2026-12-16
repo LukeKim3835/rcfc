@@ -4,7 +4,7 @@ _Last updated: 2026-12-16_
 
 ## Current milestone
 
-**Milestone 2A — MuJoCo fundamentals** (week 1, ahead of plan). In review.
+**Milestone 2B — Robot kinematics** (week 1, ahead of plan). In review.
 
 ## Completed milestones
 
@@ -13,6 +13,7 @@ _Last updated: 2026-12-16_
 | 0 — Requirements and architecture | 2026-12-16 | Scope, MVP, risks, 12-week plan agreed |
 | 1A — Project foundation | 2026-12-16 | PR #1 merged |
 | 1B — Robot abstraction | 2026-12-16 | PR #2 merged |
+| 2A — MuJoCo fundamentals | 2026-12-16 | PR #3 merged |
 
 ## Implemented functionality
 
@@ -42,6 +43,12 @@ _Last updated: 2026-12-16_
 - 2A: `rcfc sim-demo [--view]`; `tools/check_mjcf_against_urdf.py`; CI installs MuJoCo.
 - 2A: wrist camera in the model (forearm-mounted behind the gripper; mount, tilt and FOV
   assumed); `tools/render_model.py` renders the docs images incl. the camera view.
+- 2B: `rcfc.robot.kinematics`: frames (base, link1–3, tcp, camera in OpenCV convention),
+  FK as a chain of URDF transforms, geometric Jacobian, analytical TCP IK (up to four
+  solutions, limit filtering, closest-to-current choice), damped-least-squares IK for
+  any forearm point, `camera_look_at`, pinhole projection. Explained in KINEMATICS.md.
+- 2B: `rcfc fk` / `rcfc ik` commands; `tools/plot_workspace.py` (workspace and
+  manipulability plot); look-at render in `tools/render_model.py`.
 
 ## Verified tests
 
@@ -53,6 +60,10 @@ _Last updated: 2026-12-16_
   `tools/check_mjcf_against_urdf.py` → max TCP difference 0.000000 mm (500 poses).
   `rcfc sim-demo` headless and `--view` (under Xvfb, auto-closed) both completed; the
   viewer has not yet been tried on the Windows laptop.
+- 2026-12-16, 2B, Linux: `uv run pytest` → 109 passed (16 kinematics tests: FK vs MuJoCo
+  over 200 configurations to 1e-12 m, Jacobian vs finite differences, analytical IK
+  round trip over 300 configurations, numerical vs analytical IK, camera look-at centres
+  the target to 0.05 px). Ruff clean. Look-at render: target centred, IK error 0.002 mm.
 
 ## Known issues and limitations
 
@@ -94,10 +105,9 @@ _Last updated: 2026-12-16_
 
 ## Next recommended task
 
-**When the arm arrives:** the read-only checks in HARDWARE.md's arrival checklist
-(dimensions, joint angles at the mechanical stops, directions) — no motion needed.
-**Then Milestone 2B — kinematics:** forward kinematics in our own code (checked against
-the MuJoCo model), analytical and Jacobian IK, workspace plot, and the camera frame in
-the kinematics (camera pose from base/shoulder/elbow). Choose the actual camera (FOV) and
-bracket (riser height, tilt) so the model's placeholders can be replaced.
+**When the arm arrives:** the read-only checks in HARDWARE.md's arrival checklist, then
+compare measured joint angles and TCP positions with `rcfc fk`.
+**Milestone 2C — motion planning:** minimum-jerk joint trajectories (validator
+`peak_velocity_factor` 1.875), Cartesian straight-line moves using the IK, acceleration
+limits, table and self-collision checks. Choose the actual camera (FOV) and bracket.
 In parallel (3A): YOLO cat detection on recorded video.
