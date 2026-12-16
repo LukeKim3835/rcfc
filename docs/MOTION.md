@@ -98,20 +98,65 @@ The inner minimum is a small quadratic problem in $s, t$ with a closed-form solu
 (Ericson, *Real-Time Collision Detection*, 5.1.9; `segment_distance()`). Against the
 table (the plane $z = 0$) it is even simpler: clearance $= \min(a_z, b_z) - \rho$.
 
-Our capsules (base, upper arm, forearm with fixed jaw, moving jaw, camera) are sized to
-**contain** the bounding boxes of Waveshare's meshes, so the check is conservative. Over
-20,000 random configurations within the joint limits, MuJoCo found 2,773 that touch the
-table or the base (14 %); our checker flagged all of them, plus 239 near misses (about 9 %
-extra). The test repeats this with 3,000 configurations. With the default margins (1 cm
-above the table, 5 mm from the base) 3,236 are refused.
+**Where the capsules come from.** Each link's official STL mesh (Waveshare `roarm_ws`,
+fetched by `rcfc fetch-meshes`, not stored in this repository) is cut into pieces by
+axis-aligned boxes in the link's frame, 14 pieces in all (base foot left/right, base
+column, link1, three upper-arm pieces, forearm hub, forearm, fixed jaw and its tip, and
+three gripper pieces, the blade split in two). Cutting is exact: every triangle is clipped
+against the box planes (Sutherland–Hodgman), and the clipped corners of a piece span its
+convex hull. `tools/fit_collision_capsules.py` then fits a capsule around each piece:
+
+$$
+\min_{a,\,b}\; \max_i \operatorname{dist}(p_i, [a,b]) \;+\; 0.05\,\|b-a\|
+$$
+
+(the radius is the largest corner distance; the small length term stops the segment from
+growing for free). The radius is rounded **up** to 0.1 mm. Why this is a proof and not a
+sample: a capsule is convex, so if it contains every corner of a piece it contains the
+piece's convex hull, and the pieces together cover the mesh. The test
+`test_every_mesh_piece_lies_inside_its_capsule` checks the containment, and
+`test_mesh_pieces_cover_their_whole_mesh` checks that the cutting boxes tile space. The
+two camera capsules contain the (placeholder) camera housing and riser boxes.
+
+Splitting matters because a capsule fits a long round part well and a flat or boxy one
+badly: one capsule around the base block reaches far above its top face, and one around
+the 1.5 mm thin jaw blade is 3 cm thick. Smaller pieces hug the shape.
+
+**Upper arm vs forearm (self-collision).** These two parts move relative to each other
+only through the elbow (and the gripper, for the moving jaw), so whether they touch is a
+question about one joint: an obstacle in joint space that is just an interval of elbow
+angles. The fitting tool computes, with the MuJoCo hulls of the pieces, the gap
+$g(e)$ between the upper-arm pieces and the folding pieces (forearm beyond 6 cm from the
+elbow axis, fixed jaw, moving jaw, camera) for gripper angles across the range:
+
+- first contact at $e_c = 3.114$ rad (178°); within the configured elbow range
+  ($e \le 2.95$) the gap is at least 9 mm;
+- near contact the gap closes at a rate of at least $k = 0.056$ m/rad, so
+  $g(e) \ge k\,(e_c - e)$ and a margin $m$ needs $e \le e_c - m/k$
+  ($3.025$ rad for the default 5 mm).
+
+The forearm hub within 6 cm of the elbow axis sits in the upper arm's fork and always
+overlaps its hull; that is the joint itself, not a collision, and it is left out. The
+real fold angle is on the arrival checklist (HARDWARE.md).
+
+![Collision capsules over the arm (reach pose, and elbow at its 2.95 rad limit)](images/collision_capsules.png)
+
+**How tight is it?** MuJoCo collides meshes as convex hulls; the mesh model has one hull
+per piece (`rcfc.sim.model`). Over 20,000 random configurations within the joint
+limits, 2,596 touch the table, the base turret or (upper arm vs forearm) each other. The
+checker at zero margin flags all of them and 100 more (3.9 % extra); the 2C capsules,
+sized around bounding boxes, flagged 416 more (16 %). With the default margins (1 cm
+above the table, 5 mm elsewhere) 2,882 are refused. The test repeats the comparison with
+3,000 configurations, and CI fetches the meshes so it runs there too.
 
 Paths are checked at small time steps so that a collision cannot slip between two checked
 configurations: a point at distance $r$ from a joint axis moves $r\,|\Delta q|$, so no
 point of the arm moves more than $L \sum_j |\dot q_j|\,\Delta t$ in one step ($L = 0.65$ m
 bounds every lever arm). The step is chosen to keep that below 5 mm, which the 1 cm table
 margin and the conservative capsules cover. At the full 4.18 rad/s on all three joints
-that is a step of about 0.6 ms. Not checked: upper arm vs forearm (the elbow limit
-keeps them apart), the cat, other obstacles. The MuJoCo backend independently faults if
+that is a step of about 0.6 ms. A broad phase skips capsule pairs whose bounding spheres
+are far apart; one configuration takes about 0.3 ms to check. Not checked: the cat and
+other obstacles. The MuJoCo backend independently faults if
 a joint is blocked (tracking error).
 
 ## 6. What the safety guard does per command

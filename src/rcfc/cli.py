@@ -145,6 +145,8 @@ def _cmd_sim_demo(args: argparse.Namespace) -> int:
         [j.to_limit() for j in config.robot.joints], initial_rad=(0, 0, 1.5708, 0), clock=clock
     )
     arm = SafetyGuard(sim, config.mode, collision_checker=CollisionChecker())
+    variant = "official meshes" if sim.model.nmesh else "bounding boxes (run: rcfc fetch-meshes)"
+    print(f"model: RoArm-M2-S, {variant}")
 
     viewer = None
     if args.view:
@@ -264,6 +266,12 @@ def _cmd_check_env(_args: argparse.Namespace) -> int:
     for label, module in [("pydantic", "pydantic"), ("mujoco", "mujoco"), ("opencv", "cv2")]:
         print(f"{label:<8} {_module_version(module) or 'not installed'}")
 
+    from rcfc.sim.meshes import default_mesh_dir, missing_or_modified
+
+    missing = missing_or_modified()
+    meshes = "verified" if not missing else f"{len(missing)} missing (run: rcfc fetch-meshes)"
+    print(f"meshes   {meshes} ({default_mesh_dir()})")
+
     torch_version = _module_version("torch")
     if torch_version is None:
         print("torch    not installed")
@@ -275,6 +283,25 @@ def _cmd_check_env(_args: argparse.Namespace) -> int:
             print(f"torch    {torch_version} (CUDA {torch.version.cuda}, {device})")
         else:
             print(f"torch    {torch_version} (CUDA not available)")
+    return 0
+
+
+def _cmd_fetch_meshes(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from rcfc.sim.meshes import ROARM_WS_COMMIT, default_mesh_dir, fetch_meshes
+
+    mesh_dir = Path(args.dir) if args.dir else default_mesh_dir()
+    print(f"official RoArm-M2 meshes: waveshareteam/roarm_ws @ {ROARM_WS_COMMIT[:7]}")
+    try:
+        written = fetch_meshes(mesh_dir)
+    except (OSError, RuntimeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    for path in written:
+        print(f"  downloaded {path.name}")
+    print(f"all meshes present and verified in {mesh_dir}")
+    print("they are not part of this repository (no license); do not commit them")
     return 0
 
 
@@ -311,6 +338,12 @@ def build_parser() -> argparse.ArgumentParser:
     for name in ("x", "y", "z"):
         ik.add_argument(name, type=float)
     ik.set_defaults(func=_cmd_ik)
+
+    fetch = sub.add_parser(
+        "fetch-meshes", help="download the official arm meshes (pinned commit, SHA-256 checked)"
+    )
+    fetch.add_argument("--dir", help="target folder (default: $RCFC_MESH_DIR or data/meshes)")
+    fetch.set_defaults(func=_cmd_fetch_meshes)
 
     check_env = sub.add_parser("check-env", help="report Python and optional dependencies")
     check_env.set_defaults(func=_cmd_check_env)

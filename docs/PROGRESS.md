@@ -58,6 +58,15 @@ _Last updated: 2026-12-16_
 - 2C: `rcfc.robot.collision`: capsule model (table + base self-collision), checked by the
   guard on every commanded path; `sim-demo` shows a refused move into the table;
   `tools/plot_motion.py`. Explained in MOTION.md.
+- 2D: official STL meshes: `rcfc fetch-meshes` (pinned `roarm_ws` commit, SHA-256
+  checked, git-ignored, never committed); `rcfc.sim.model.load_model` uses them when
+  present (drawn as meshes, colliding as 14 per-piece convex hulls) and falls back to
+  the bounding boxes; CI fetches them.
+- 2D: collision model refit to the meshes: 14 capsules around mesh pieces plus 2 for the
+  camera housing and riser, provably containing the pieces
+  (`tools/fit_collision_capsules.py`); upper arm vs forearm self-collision as an elbow
+  bound (contact at 3.114 rad); broad phase. Wrist-camera occlusion re-measured with the
+  real shapes (`docs/images/wrist_camera_riser.png`, `collision_capsules.png`).
 
 ## Verified tests
 
@@ -77,6 +86,12 @@ _Last updated: 2026-12-16_
   MuJoCo). Collision checker vs MuJoCo over 20,000 random configurations:
   no missed collision (MuJoCo 2,773, ours 3,012 at zero margin). Simulated straight line:
   max TCP lag 4.9 mm, final error 0.8 mm (assumed servo gains).
+- 2026-12-16, 2D, Linux, MuJoCo 4.1.0: `uv run pytest` → 151 passed with meshes; 147
+  passed, 4 skipped without them; 121 passed, 8 skipped without MuJoCo. Ruff clean.
+  Checker vs MuJoCo mesh hulls over 20,000 random configurations: no missed collision
+  (MuJoCo 2,596, ours 2,696 at zero margin = 3.9 % extra; the 2C capsules: 3,012 = 16 %).
+  Every mesh piece inside its capsule (all clipped corners checked). Wrist image covered
+  by the arm at the look-down pose: 27 / 5 / 0 % for 2 / 4 / 6 cm risers (simulated).
 
 ## Known issues and limitations
 
@@ -89,8 +104,10 @@ _Last updated: 2026-12-16_
   sources disagree on the elbow and gripper ranges (HARDWARE.md). URDF link masses sum
   to about half the stated arm weight, so simulated dynamics are approximate. Servo
   gains in the model are assumed.
-- Collision model covers the table plane and the base only (not upper arm vs forearm, not
-  the cat or other obstacles); environment assumed to be a flat table at the base.
+- Collision model covers the table plane, the base turret and upper arm vs forearm, built
+  from Waveshare's meshes; parts the meshes lack (cables, the real camera bracket) and the
+  cat or other obstacles are not modelled; environment assumed to be a flat table at the
+  base.
 - Acceleration limits unknown (not checked) until measured on the arm.
 - `rcfc sim-demo --view` was only run under a virtual display (Xvfb) in the cloud, not
   yet on Windows.
@@ -115,7 +132,7 @@ _Last updated: 2026-12-16_
 | 2026-12-16 | Robot interface: non-blocking `move_joints` + `wait_until_idle`; one motion at a time; safety as a wrapper (`SafetyGuard`) | Confirmed (1B merged) |
 | 2026-12-16 | Joint names/angles follow the official URDF (`base, shoulder, elbow, gripper`); the arm is modelled with its standard gripper as delivered | Proposed (2A) |
 | 2026-12-16 | Wrist camera fixed on the forearm just behind the gripper (not on the moving jaw) | Confirmed (Luke) |
-| 2026-12-16 | Model uses primitive shapes, not Waveshare's meshes (no license file in `roarm_ws`) | Proposed (2A) |
+| 2026-12-16 | Waveshare's meshes are downloaded at a pinned commit and never committed (no license file in `roarm_ws`); the MJCF keeps box shapes as fallback | Proposed (2D) |
 
 ## Next recommended task
 

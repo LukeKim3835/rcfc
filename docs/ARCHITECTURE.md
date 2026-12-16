@@ -38,7 +38,7 @@ by configuration; the default is simulation.
 | `rcfc.robot` (cont.) | Kinematics, trajectories, MuJoCo and Waveshare backends | 2A–2C, 5 _planned_ |
 | `rcfc.safety` | Mode policies, command validation, `SafetyGuard` | 1B ✔ |
 | `rcfc.safety` (cont.) | Workspace limits, watchdog | 2C, 5 _planned_ |
-| `rcfc.sim` | MJCF model, virtual camera, simulated targets, fault injection | 2A, 3B _planned_ |
+| `rcfc.sim` | MJCF model (+ official meshes when fetched), virtual camera, simulated targets, fault injection | 2A, 2D, 3B _planned_ |
 | `rcfc.perception` | Camera input, detection, tracking, target selection | 3A, 3B _planned_ |
 | `rcfc.behaviour` | State machine | 6, 7 _planned_ |
 | `rcfc.app` | Backend API for the PWA | 4 _planned_ |
@@ -85,10 +85,12 @@ position from the clock, so tests are deterministic and need no threads or sleep
 
 **MuJoCo backend.** `rcfc.sim.arm.MuJoCoRobotArm` (Milestone 2A) runs the RoArm-M2-S MJCF
 model under the same contract. Joints are driven by position actuators that follow the
-same linear reference as the mock; physics is stepped lazily up to the clock's time, so
+same trajectory (minimum jerk) as the mock; physics is stepped lazily up to the clock's time, so
 `FakeClock` tests stay deterministic. A motion ends when the joints have settled at the
 target; a joint lagging its reference by more than 0.35 rad (e.g. blocked by the floor)
-or failing to settle within 1 s puts the arm in `FAULT`, holding position.
+or failing to settle within 1 s puts the arm in `FAULT`, holding position. The model
+comes from `rcfc.sim.model.load_model`: Waveshare's meshes when fetched (`rcfc.sim.meshes`,
+`rcfc fetch-meshes`), otherwise the MJCF's bounding boxes.
 
 ## Conventions
 

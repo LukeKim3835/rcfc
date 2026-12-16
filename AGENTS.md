@@ -49,6 +49,7 @@ Read first: `docs/PROGRESS.md` (where we are), then `docs/REQUIREMENTS.md` and
 ```bash
 uv sync                    # install core + dev dependencies
 uv sync --extra sim        # + MuJoCo
+uv run rcfc fetch-meshes   # official arm meshes into data/meshes (git-ignored)
 uv sync --extra vision     # + OpenCV
 uv run pytest              # tests
 uv run ruff check .        # lint
@@ -76,6 +77,10 @@ uv run rcfc fk 0 0 1.5708  # forward kinematics; `rcfc ik X Y Z` for inverse
   (docs/HARDWARE.md). The MJCF model is `src/rcfc/sim/models/roarm_m2s.xml`; after changing
   its kinematics run `tools/check_mjcf_against_urdf.py`, and keep
   `src/rcfc/robot/kinematics.py` in step (tests compare the two).
+- Waveshare's STL meshes have no license: download them with `rcfc fetch-meshes`, never
+  commit them or anything that reproduces their shape beyond fitted bounds. Code must
+  work without them (box fallback; mesh tests skip). After changing collision pieces run
+  `tools/fit_collision_capsules.py --write` (tests check containment).
 - Avoid new dependencies unless they clearly pay for themselves; heavy ones go in optional
   extras.
 - Do not duplicate information across docs; link instead.

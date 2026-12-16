@@ -6,8 +6,10 @@
     URDF, waveshareteam/roarm_ws @ 40dbd84,
     src/roarm_main/roarm_description/urdf/roarm_m2/roarm_m2.xacro.
     URDF <origin rpy> is a fixed-axis X-Y-Z rotation, which is MuJoCo eulerseq="XYZ".
-  * Collision/visual shapes: APPROXIMATE. Boxes are the axis-aligned bounding boxes of the
-    official STL meshes in the same package (the meshes themselves are not redistributed).
+  * Collision/visual shapes in this file: APPROXIMATE. Boxes are the axis-aligned bounding
+    boxes of the official STL meshes in the same package. The meshes themselves are not
+    redistributed (no license); rcfc.sim.model.load_model swaps them in after
+    `rcfc fetch-meshes`.
   * Joint ranges: vendor firmware / URDF (see docs/HARDWARE.md). Not yet checked on our unit.
   * Actuator force limits: ST3215 stall torque 30 kg.cm = 2.94 N.m at 12 V (vendor); the
     shoulder is driven by two servos (IDs 12 and 13), so 5.88 N.m.
@@ -28,7 +30,8 @@
   <default>
     <joint damping="0.05" armature="0.005" frictionloss="0.005"/>
     <!-- Links collide only with the environment (contype 1 vs conaffinity 1 on the
-         floor); self-collision is handled by joint limits for now (Milestone 2C). -->
+         floor). Commands are checked for self-collision before they run
+         (rcfc.robot.collision); the simulation itself does not need to model it. -->
     <geom type="box" contype="1" conaffinity="0" rgba="0.75 0.75 0.78 1"/>
     <site size="0.006" rgba="1 0.3 0.1 1" group="3"/>
     <position kp="60" dampratio="1" />
