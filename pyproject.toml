@@ -27,6 +27,14 @@ detect = [
     "ultralytics>=8.4",
     "lap>=0.5.12",
 ]
+# Phone app backend (Milestone 4): HTTP/WebSocket API, MJPEG live view, photo storage.
+# JPEG encoding uses OpenCV, so `rcfc serve` also needs the `vision` (or `detect`) extra.
+app = [
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "websockets>=14",
+    "segno>=1.6",
+]
 
 [project.scripts]
 rcfc = "rcfc.cli:main"
@@ -35,6 +43,7 @@ rcfc = "rcfc.cli:main"
 dev = [
     "pytest>=8.3",
     "ruff>=0.12",
+    "httpx2",  # FastAPI's TestClient
 ]
 
 [build-system]

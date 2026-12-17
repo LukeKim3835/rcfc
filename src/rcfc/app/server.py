@@ -1,0 +1,201 @@
+"""The FastAPI application behind the phone app. API reference: docs/APP.md.
+
+Every route except ``/api/health`` needs the access token, as ``Authorization: Bearer
+<token>`` or, where a browser can't set headers (``<img>`` sources, WebSocket), as a
+``?token=`` query parameter.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Annotated, Any
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.websockets import WebSocketDisconnect
+
+from rcfc import __version__
+from rcfc.app.auth import token_matches
+from rcfc.app.runtime import BusyError, Runtime
+from rcfc.log import get_logger
+
+log = get_logger(__name__)
+
+STATUS_PUSH_S = 0.2  # WebSocket status updates: 5 per second
+
+
+def _bearer(request: Request) -> str | None:
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("bearer "):
+        return header[7:].strip()
+    return request.query_params.get("token")
+
+
+def create_app(runtime: Runtime, token: str, *, manage_runtime: bool = True) -> FastAPI:
+    """Build the app. With ``manage_runtime`` the app starts and closes the runtime."""
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if manage_runtime:
+            runtime.start()
+        try:
+            yield
+        finally:
+            if manage_runtime:
+                runtime.close()
+
+    app = FastAPI(title="RCFC", version=__version__, lifespan=lifespan)
+    app.state.runtime = runtime
+
+    def require_token(request: Request) -> None:
+        if not token_matches(token, _bearer(request)):
+            raise HTTPException(status_code=401, detail="missing or wrong token")
+
+    auth = [Depends(require_token)]
+
+    # -- health and status -----------------------------------------------------------------
+
+    @app.get("/api/health")
+    def health() -> dict[str, Any]:
+        return {"ok": True, "version": __version__}
+
+    @app.get("/api/status", dependencies=auth)
+    def status() -> dict[str, Any]:
+        return runtime.status()
+
+    @app.get("/api/events", dependencies=auth)
+    def events(kind: str | None = None, limit: Annotated[int, Query(ge=1, le=500)] = 50):
+        return runtime.store.list_events(kind, limit)
+
+    # -- commands --------------------------------------------------------------------------
+
+    @app.post("/api/stop", dependencies=auth)
+    def stop() -> dict[str, Any]:
+        return runtime.stop(source="app-http")
+
+    @app.post("/api/clear-fault", dependencies=auth)
+    def clear_fault() -> dict[str, Any]:
+        runtime.clear_fault()
+        return runtime.status()
+
+    @app.post("/api/ready-pose", dependencies=auth)
+    def ready_pose() -> dict[str, Any]:
+        try:
+            job = runtime.start_ready_pose()
+        except BusyError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return job.to_json()
+
+    # -- photos ----------------------------------------------------------------------------
+
+    @app.post("/api/capture", dependencies=auth)
+    def capture() -> dict[str, Any]:
+        try:
+            photo = runtime.capture("manual")
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return photo.to_json()
+
+    @app.get("/api/photos", dependencies=auth)
+    def photos(
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+        before_id: int | None = None,
+    ) -> list[dict[str, Any]]:
+        return [p.to_json() for p in runtime.store.list_photos(limit, before_id)]
+
+    @app.get("/api/photos/{photo_id}", dependencies=auth)
+    def photo(photo_id: int) -> dict[str, Any]:
+        p = runtime.store.get_photo(photo_id)
+        if p is None:
+            raise HTTPException(status_code=404, detail="no such photo")
+        return p.to_json()
+
+    @app.get("/api/photos/{photo_id}/image", dependencies=auth)
+    def photo_image(photo_id: int) -> FileResponse:
+        p = runtime.store.get_photo(photo_id)
+        if p is None or not runtime.store.photo_path(p).is_file():
+            raise HTTPException(status_code=404, detail="no such photo")
+        return FileResponse(
+            runtime.store.photo_path(p),
+            media_type="image/jpeg",
+            filename=p.filename,
+            content_disposition_type="inline",
+            headers={"Cache-Control": "private, max-age=31536000, immutable"},
+        )
+
+    @app.delete("/api/photos/{photo_id}", dependencies=auth)
+    def delete_photo(photo_id: int) -> dict[str, Any]:
+        if not runtime.store.delete_photo(photo_id):
+            raise HTTPException(status_code=404, detail="no such photo")
+        runtime.events.publish({"type": "photo_deleted", "id": photo_id})
+        return {"deleted": photo_id}
+
+    @app.get("/api/frame.jpg", dependencies=auth)
+    async def frame_jpg():  # type: ignore[no-untyped-def]
+        """The newest camera frame (for clients that can't show MJPEG)."""
+        from fastapi.responses import Response
+
+        frame = runtime.camera.latest()
+        if frame is None:
+            raise HTTPException(status_code=503, detail="no camera frame yet")
+        data = await asyncio.to_thread(runtime.camera.jpeg, frame)
+        return Response(data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    # -- WebSocket ---------------------------------------------------------------------------
+
+    @app.websocket("/ws")
+    async def ws(socket: WebSocket) -> None:
+        """Server -> phone: ``status`` every 0.2 s and events (``stop``, ``stopped``,
+        ``job``, ``photo``, ``fault``, ...). Phone -> server: ``{"type": "stop"}`` (the
+        fastest way to stop) and ``{"type": "ping"}``."""
+        if not token_matches(token, socket.query_params.get("token")):
+            await socket.close(code=4401)
+            return
+        await socket.accept()
+        queue = runtime.events.subscribe()
+        send_lock = asyncio.Lock()
+
+        async def send(message: dict[str, Any]) -> None:
+            async with send_lock:
+                await socket.send_json(message)
+
+        async def sender() -> None:
+            while True:
+                await send({"type": "status", "status": runtime.status()})
+                with contextlib.suppress(TimeoutError):
+                    async with asyncio.timeout(STATUS_PUSH_S):
+                        while True:
+                            await send(await queue.get())
+
+        async def receiver() -> None:
+            while True:
+                msg = await socket.receive_json()
+                kind = msg.get("type") if isinstance(msg, dict) else None
+                if kind == "stop":
+                    await asyncio.to_thread(runtime.stop, "app-ws")
+                elif kind == "ping":
+                    await send({"type": "pong", "id": msg.get("id")})
+
+        tasks = [asyncio.create_task(sender()), asyncio.create_task(receiver())]
+        try:
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        except WebSocketDisconnect:
+            pass
+        finally:
+            for t in tasks:
+                t.cancel()
+            for t in tasks:
+                with contextlib.suppress(Exception, asyncio.CancelledError):
+                    await t
+            runtime.events.unsubscribe(queue)
+            with contextlib.suppress(Exception):
+                await socket.close()
+
+    @app.exception_handler(BusyError)
+    async def busy(_request: Request, exc: BusyError) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=409)
+
+    return app

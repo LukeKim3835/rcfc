@@ -29,8 +29,8 @@ jobs:
           python-version: "3.12"
           enable-cache: true
 
-      - name: Install dependencies (core + dev + MuJoCo + OpenCV; no detection/GPU extras)
-        run: uv sync --locked --extra sim --extra vision
+      - name: Install dependencies (core + dev + MuJoCo + OpenCV + app server; no detection/GPU extras)
+        run: uv sync --locked --extra sim --extra vision --extra app
 
       - name: Fetch the official arm meshes (downloaded at a pinned commit, never committed)
         run: uv run rcfc fetch-meshes
