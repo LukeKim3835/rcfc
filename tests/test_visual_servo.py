@@ -20,6 +20,7 @@ from rcfc.sim.servo_sim import (
     DetectorModel,
     EpisodeConfig,
     KinematicPlant,
+    ServoEpisode,
     cat_path,
     run_episode,
     simulated_detections,
@@ -143,3 +144,17 @@ def test_prediction_beats_no_compensation_at_high_gain_and_latency() -> None:
     ).metrics()
     assert pred["centered"] > none["centered"] + 0.2
     assert pred["joint_travel_rad"] < none["joint_travel_rad"]
+
+
+def test_stepping_an_episode_matches_run_episode() -> None:
+    cfg = EpisodeConfig(duration_s=5.0, seed=2, detector=DetectorModel(latency_s=0.1))
+    episode = ServoEpisode(cfg, LIMITS)
+    states = []
+    while not episode.done:
+        states.append(episode.step())
+    stepped = episode.result().metrics()
+    assert stepped == run_episode(cfg, LIMITS).metrics()
+    assert len(states) == 250
+    tracked = [s for s in states if s.feature_px is not None]
+    assert tracked
+    assert all(s.detection is not None and s.detection_age_s >= 0.1 - 0.011 for s in tracked)

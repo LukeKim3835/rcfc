@@ -86,7 +86,10 @@ plan). In review (PR #9). The real-arm part waits for the hardware.
   interaction matrix, camera Jacobian, back-projection to the floor, IBVS with velocity,
   joint-range and collision limits), `sim.servo_sim` (cat paths, simulated detector with
   latency/misses/noise/false positives, kinematic and MuJoCo servo models, metrics),
-  `rcfc servo-sim`, `tools/servo_latency_experiment.py`. Method and results in
+  `rcfc servo-sim`, `tools/servo_latency_experiment.py`.
+- 3B: `rcfc servo-sim --view [--compare none] [--save x.mp4]`: scene and wrist-camera
+  renders with detection/target overlays (`rcfc.sim.servo_view`); `ServoEpisode` steps an
+  episode (same results as before). Method and results in
   PERCEPTION.md.
 
 ## Verified tests

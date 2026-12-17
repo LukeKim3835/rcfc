@@ -231,13 +231,15 @@ class KinematicPlant:
 class MuJoCoPlant:
     """The MJCF arm's position servos, stepped directly (gripper held at 0)."""
 
-    def __init__(self, q0: Sequence[float] = WATCH_POSE, meshes: bool = False) -> None:
+    def __init__(
+        self, q0: Sequence[float] = WATCH_POSE, meshes: bool | None = False, model: object = None
+    ) -> None:
         import mujoco
 
         from rcfc.sim.model import load_model
 
         self._mj = mujoco
-        self.model = load_model(meshes=meshes)
+        self.model = model if model is not None else load_model(meshes=meshes)
         self.data = mujoco.MjData(self.model)
         names = ("base", "shoulder", "elbow", "gripper")
         self._qpos = [self.model.joint(n).qposadr[0] for n in names]
@@ -311,44 +313,81 @@ class EpisodeResult:
         }
 
 
-def run_episode(
-    cfg: EpisodeConfig,
-    limits: Sequence[JointLimit],
-    plant: Plant | None = None,
-    intrinsics: CameraIntrinsics | None = None,
-) -> EpisodeResult:
-    intr = intrinsics or CameraIntrinsics()
-    plant = plant or KinematicPlant(limits)
-    rng = np.random.default_rng(cfg.seed + 1000)
-    dt = cfg.control_dt
-    n = round(cfg.duration_s / dt)
-    cat_xy, cat_heading = cat_path(cfg.duration_s, dt, cfg.seed, cfg.cat)
-    ctrl = VisualServoController(limits, intr, cfg.gains, velocity_scale=cfg.velocity_scale)
-    selector = TargetSelector()
-    filt = ConstantVelocityFilter(max_speed=3.0)
-    q_hist = np.zeros((n, 3))
-    q_cmd = plant.positions()
-    pending: deque[tuple[float, float, list[Detection]]] = deque()  # (deliver, capture, dets)
-    frame_period = 1.0 / cfg.detector.fps
-    next_frame = 0.0
-    last: dict[str, object] | None = None  # newest accepted measurement
-    times, true_px, tracking = [], [], []
-    lost_events, was_tracking = 0, False  # nothing to lose before the first confirmation
+@dataclass(frozen=True)
+class StepState:
+    """What happened in one control step (for viewers and plots)."""
 
-    for k in range(n):
+    time_s: float
+    q: np.ndarray  # measured joints at the start of the step
+    cat_xy: np.ndarray
+    cat_heading: float
+    detection: Detection | None  # newest accepted detection (drawn where it was seen)
+    detection_age_s: float | None  # how old that image is now
+    feature_px: tuple[float, float] | None  # what the controller steered on
+    estimate_world: np.ndarray | None  # where the controller thinks the cat is (x, y, z)
+    true_px: tuple[float, float] | None  # true cat centre in the current image
+
+
+class ServoEpisode:
+    """One episode, advanced a control step at a time; ``run_episode`` runs it to the end."""
+
+    def __init__(
+        self,
+        cfg: EpisodeConfig,
+        limits: Sequence[JointLimit],
+        plant: Plant | None = None,
+        intrinsics: CameraIntrinsics | None = None,
+    ) -> None:
+        self.cfg = cfg
+        self.intr = intrinsics or CameraIntrinsics()
+        self.plant = plant or KinematicPlant(limits)
+        self._rng = np.random.default_rng(cfg.seed + 1000)
+        self.dt = cfg.control_dt
+        self.n = round(cfg.duration_s / self.dt)
+        self.cat_xy, self.cat_heading = cat_path(cfg.duration_s, self.dt, cfg.seed, cfg.cat)
+        self.ctrl = VisualServoController(
+            limits, self.intr, cfg.gains, velocity_scale=cfg.velocity_scale
+        )
+        self._selector = TargetSelector()
+        self._filt = ConstantVelocityFilter(max_speed=3.0)
+        self._q_hist = np.zeros((self.n, 3))
+        self._q_cmd = self.plant.positions()
+        # (deliver time, capture time, detections)
+        self._pending: deque[tuple[float, float, list[Detection]]] = deque()
+        self._frame_period = 1.0 / cfg.detector.fps
+        self._next_frame = 0.0
+        self._last: dict[str, object] | None = None  # newest accepted measurement
+        self._times: list[float] = []
+        self._true_px: list[tuple[float, float]] = []
+        self._tracking: list[bool] = []
+        self._lost_events = 0
+        self._was_tracking = False  # nothing to lose before the first confirmation
+        self.k = 0
+
+    @property
+    def done(self) -> bool:
+        return self.k >= self.n
+
+    def step(self) -> StepState:
+        cfg, intr, dt, k = self.cfg, self.intr, self.dt, self.k
+        if self.done:
+            raise RuntimeError("episode finished")
         t = k * dt
-        q = plant.positions()
-        q_hist[k] = q
+        q = self.plant.positions()
+        self._q_hist[k] = q
         # Camera capture.
-        if t + 1e-9 >= next_frame:
-            dets = simulated_detections(q, cat_xy[k], cat_heading[k], intr, cfg.detector, rng)
-            jitter = rng.uniform(-1, 1) * cfg.detector.latency_jitter_s
-            pending.append((t + max(cfg.detector.latency_s + jitter, 0.0), t, dets))
-            next_frame += frame_period
+        if t + 1e-9 >= self._next_frame:
+            dets = simulated_detections(
+                q, self.cat_xy[k], self.cat_heading[k], intr, cfg.detector, self._rng
+            )
+            jitter = self._rng.uniform(-1, 1) * cfg.detector.latency_jitter_s
+            self._pending.append((t + max(cfg.detector.latency_s + jitter, 0.0), t, dets))
+            self._next_frame += self._frame_period
         # Results that have arrived by now (in capture order).
-        while pending and pending[0][0] <= t + 1e-9:
-            _, t_cap, dets = pending.popleft()
-            q_cap = q_hist[round(t_cap / dt)]
+        filt, selector = self._filt, self._selector
+        while self._pending and self._pending[0][0] <= t + 1e-9:
+            _, t_cap, dets = self._pending.popleft()
+            q_cap = self._q_hist[round(t_cap / dt)]
             expected = None
             predicted = filt.predict(t_cap) if cfg.compensation is Compensation.PREDICT else None
             if predicted is not None:
@@ -362,51 +401,82 @@ def run_episode(
             depth = proj[2] if proj is not None else 1.0
             if world is not None:
                 filt.update(world[:2], t_cap)
-            last = {"t": t_cap, "px": det.center, "depth": depth, "world": world}
+            self._last = {"t": t_cap, "px": det.center, "depth": depth, "world": world, "det": det}
         # Feature for the controller.
+        last = self._last
         feature = None
+        estimate = None
         if last is not None and t - float(last["t"]) <= cfg.hold_s:  # type: ignore[arg-type]
+            estimate = last["world"]
             if cfg.compensation is Compensation.NONE or last["world"] is None:
                 feature = (last["px"], last["depth"])
             else:
+                world = last["world"]
                 if cfg.compensation is Compensation.PREDICT:
                     xy = filt.predict(t)
                     world = np.array([xy[0], xy[1], cfg.plane_z]) if xy is not None else None
-                else:
-                    world = last["world"]
+                estimate = world
                 p = project(q, world, intr) if world is not None else None
                 if p is not None:
                     feature = ((p[0], p[1]), p[2])
         if feature is not None:
-            rates = ctrl.joint_rates(q, feature[0], float(feature[1]))  # type: ignore[arg-type]
-            q_cmd = ctrl.command(q_cmd, rates, dt)
+            rates = self.ctrl.joint_rates(q, feature[0], float(feature[1]))  # type: ignore[arg-type]
+            self._q_cmd = self.ctrl.command(self._q_cmd, rates, dt)
         else:
-            if was_tracking:
-                lost_events += 1
+            if self._was_tracking:
+                self._lost_events += 1
                 filt.reset()
                 selector.reset()
-                last = None
-            q_cmd = q.copy()  # hold where we are; searching is Milestone 6
-        was_tracking = feature is not None
-        plant.command(q_cmd)
-        plant.step(dt)
+                self._last = None
+            self._q_cmd = q.copy()  # hold where we are; searching is Milestone 6
+        self._was_tracking = feature is not None
+        self.plant.command(self._q_cmd)
+        self.plant.step(dt)
         # Ground truth for the metrics: the true cat centre in the current image.
-        truth = project(q, (*cat_xy[k], CAT_CENTER_Z), intr)
-        true_px.append((truth[0], truth[1]) if truth is not None else (math.nan, math.nan))
-        tracking.append(feature is not None)
-        times.append(t)
+        truth = project(q, (*self.cat_xy[k], CAT_CENTER_Z), intr)
+        true_px = (truth[0], truth[1]) if truth is not None else None
+        self._true_px.append(true_px if true_px is not None else (math.nan, math.nan))
+        self._tracking.append(feature is not None)
+        self._times.append(t)
+        self.k += 1
+        shown = self._last if feature is not None else None
+        return StepState(
+            time_s=t,
+            q=q,
+            cat_xy=self.cat_xy[k],
+            cat_heading=float(self.cat_heading[k]),
+            detection=shown["det"] if shown else None,  # type: ignore[arg-type]
+            detection_age_s=t - float(shown["t"]) if shown else None,  # type: ignore[arg-type]
+            feature_px=feature[0] if feature is not None else None,  # type: ignore[arg-type]
+            estimate_world=None if estimate is None else np.asarray(estimate, dtype=float),
+            true_px=true_px,
+        )
 
-    return EpisodeResult(
-        cfg,
-        np.array(times),
-        q_hist,
-        np.array(true_px),
-        np.array(tracking),
-        ctrl.clamped,
-        ctrl.refused,
-        lost_events,
-        intr,
-    )
+    def result(self) -> EpisodeResult:
+        k = self.k
+        return EpisodeResult(
+            self.cfg,
+            np.array(self._times),
+            self._q_hist[:k],
+            np.array(self._true_px).reshape(-1, 2),
+            np.array(self._tracking),
+            self.ctrl.clamped,
+            self.ctrl.refused,
+            self._lost_events,
+            self.intr,
+        )
+
+
+def run_episode(
+    cfg: EpisodeConfig,
+    limits: Sequence[JointLimit],
+    plant: Plant | None = None,
+    intrinsics: CameraIntrinsics | None = None,
+) -> EpisodeResult:
+    episode = ServoEpisode(cfg, limits, plant, intrinsics)
+    while not episode.done:
+        episode.step()
+    return episode.result()
 
 
 def config_dict(cfg: EpisodeConfig) -> dict[str, object]:

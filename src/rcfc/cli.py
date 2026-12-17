@@ -542,10 +542,19 @@ def result_latency(stats: dict[str, float]) -> str:
 
 
 def _cmd_servo_sim(args: argparse.Namespace) -> int:
+    from dataclasses import replace
+    from pathlib import Path
+
     from rcfc.config import Config, OperationalMode
     from rcfc.perception.servo import ServoGains
     from rcfc.safety.modes import policy_for
-    from rcfc.sim.servo_sim import Compensation, DetectorModel, EpisodeConfig, run_episode
+    from rcfc.sim.servo_sim import (
+        Compensation,
+        DetectorModel,
+        EpisodeConfig,
+        ServoEpisode,
+        run_episode,
+    )
 
     setup_logging(LoggingConfig(level="WARNING", directory=None))
     limits = [j.to_limit() for j in Config().robot.joints]
@@ -558,22 +567,58 @@ def _cmd_servo_sim(args: argparse.Namespace) -> int:
         detector=DetectorModel(latency_s=args.latency),
         velocity_scale=scale,
     )
-    plant = None
-    if args.plant == "mujoco":
+    configs = [cfg]
+    if args.compare:
+        configs.append(replace(cfg, compensation=Compensation(args.compare)))
+    plant_name = "mujoco" if args.view else args.plant
+    print(
+        f"SIMULATION ({plant_name} servo model, simulated detector): {args.duration:g} s, "
+        f"seed {args.seed}, latency {args.latency:g} s, gain {args.gain:g}/s, "
+        f"mode {args.mode} (velocity x{scale:g})"
+    )
+
+    if args.view:
         try:
-            from rcfc.sim.servo_sim import MuJoCoPlant
-        except ImportError:
+            from rcfc.sim.servo_view import make_run, run_viewer
+        except ImportError as exc:
             print(
-                "error: the MuJoCo plant needs the sim extra: uv sync --extra sim", file=sys.stderr
+                f"error: --view needs MuJoCo and OpenCV ({exc}); "
+                "run: uv sync --extra sim --extra vision",
+                file=sys.stderr,
             )
             return 2
-        plant = MuJoCoPlant()
-    print(
-        f"SIMULATION ({args.plant} servo model, simulated detector): {args.duration:g} s, "
-        f"seed {args.seed}, latency {args.latency:g} s, compensation {args.compensation}, "
-        f"gain {args.gain:g}/s, mode {args.mode} (velocity x{scale:g})"
-    )
-    metrics = run_episode(cfg, limits, plant).metrics()
+        runs = [
+            make_run(
+                f"compensation: {c.compensation}",
+                lambda plant, c=c: ServoEpisode(c, limits, plant),
+            )
+            for c in configs
+        ]
+        if not args.no_show:
+            print("window: space pauses, q or Esc quits")
+        run_viewer(
+            runs,
+            show=not args.no_show,
+            save=Path(args.save) if args.save else None,
+            speed=args.speed,
+            scale=args.scale,
+        )
+        results = [(run.label, run.episode.result()) for run in runs]
+        if args.save:
+            print(f"saved {args.save}")
+    else:
+        results = []
+        for c in configs:
+            plant = None
+            if args.plant == "mujoco":
+                try:
+                    from rcfc.sim.servo_sim import MuJoCoPlant
+                except ImportError:
+                    print("error: the MuJoCo plant needs: uv sync --extra sim", file=sys.stderr)
+                    return 2
+                plant = MuJoCoPlant()
+            results.append((f"compensation: {c.compensation}", run_episode(c, limits, plant)))
+
     labels = {
         "in_view": "cat in view (fraction of time)",
         "centered": "cat within 64 px of centre",
@@ -586,8 +631,12 @@ def _cmd_servo_sim(args: argparse.Namespace) -> int:
         "velocity_clamps": "control steps with velocity clamped",
         "collision_refusals": "targets refused by the collision check",
     }
-    for key, label in labels.items():
-        print(f"  {label:<40} {metrics[key]:.3f}")
+    for label, result in results:
+        metrics = result.metrics()
+        seconds = len(result.time_s) * result.config.control_dt
+        print(f"{label} ({seconds:.1f} s simulated)")
+        for key, text in labels.items():
+            print(f"  {text:<40} {metrics[key]:.3f}")
     return 0
 
 
@@ -683,6 +732,18 @@ def build_parser() -> argparse.ArgumentParser:
     servo.add_argument("--duration", type=float, default=60.0)
     servo.add_argument("--seed", type=int, default=0, help="cat path and detector noise")
     servo.add_argument("--plant", choices=["kinematic", "mujoco"], default="kinematic")
+    servo.add_argument(
+        "--compare",
+        choices=["none", "ego", "predict"],
+        help="also run this compensation on the same cat and noise, side by side",
+    )
+    servo.add_argument(
+        "--view", action="store_true", help="watch it: scene + wrist camera (MuJoCo, OpenCV)"
+    )
+    servo.add_argument("--save", help="with --view: write the frames to this .mp4 file")
+    servo.add_argument("--no-show", action="store_true", help="with --view: no window")
+    servo.add_argument("--speed", type=float, default=1.0, help="with --view: playback speed")
+    servo.add_argument("--scale", type=float, default=0.75, help="with --view: window scale")
     servo.add_argument(
         "--mode",
         default="supervised_interaction",

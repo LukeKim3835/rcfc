@@ -81,3 +81,10 @@ def test_servo_sim_command(capsys: pytest.CaptureFixture[str]) -> None:
     out = capsys.readouterr().out
     assert out.startswith("SIMULATION")
     assert "cat in view" in out
+
+
+def test_servo_sim_compare(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["servo-sim", "--duration", "3", "--compare", "none"]) == 0
+    out = capsys.readouterr().out
+    assert "compensation: predict (3.0 s simulated)" in out
+    assert "compensation: none (3.0 s simulated)" in out
