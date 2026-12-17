@@ -653,7 +653,13 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     setup_logging(config.logging)
-    options = ServeOptions(camera=args.camera, backend=args.backend, host=args.host, port=args.port)
+    options = ServeOptions(
+        camera=args.camera,
+        backend=args.backend,
+        host=args.host,
+        port=args.port,
+        webcam_index=args.webcam_index,
+    )
     try:
         serve(config, options)
     except (RuntimeError, ValueError) as exc:
@@ -776,9 +782,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     serve = sub.add_parser("serve", help="run the phone app backend (API, live view, photos)")
     serve.add_argument("-c", "--config", help="TOML config file (default: $RCFC_CONFIG)")
-    serve.add_argument("--camera", default="test", choices=["test"], help="frame source")
     serve.add_argument(
-        "--backend", choices=["mock", "mujoco"], help="simulated arm backend (default: config)"
+        "--camera",
+        default="sim",
+        choices=["sim", "sim-lite", "webcam", "test"],
+        help="sim: simulated wrist camera + cat (default); sim-lite: same, schematic, no "
+        "OpenGL; webcam: real webcam + YOLO (detect extra); test: test pattern",
+    )
+    serve.add_argument("--webcam-index", type=int, default=0, help="with --camera webcam")
+    serve.add_argument(
+        "--backend",
+        choices=["mock", "mujoco"],
+        help="simulated arm backend (default: config, else mujoco if installed)",
     )
     serve.add_argument("--host", help="listen address (default: [app] host, 0.0.0.0)")
     serve.add_argument("--port", type=int, help="port (default: [app] port, 8000)")

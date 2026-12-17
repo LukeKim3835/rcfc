@@ -16,21 +16,33 @@ from rcfc.robot.factory import create_robot
 
 log = get_logger(__name__)
 
-CAMERA_KINDS = ("test",)
+CAMERA_KINDS = ("sim", "sim-lite", "webcam", "test")
 
 
 @dataclass(frozen=True)
 class ServeOptions:
-    camera: str = "test"
+    # sim: MuJoCo-rendered wrist camera + simulated cat (falls back to sim-lite);
+    # sim-lite: schematic render, no OpenGL; webcam: a real webcam + YOLO; test: pattern.
+    camera: str = "sim"
     backend: str | None = None  # override the config's robot backend (mock | mujoco)
     host: str | None = None
     port: int | None = None
+    webcam_index: int = 0
 
 
 def resolve_backend(config: Config, override: str | None) -> Config:
-    """The configured backend, or ``override`` (simulated backends only)."""
+    """The configured backend, or ``override`` (simulated backends only).
+
+    With neither, a config that doesn't choose a backend gets ``mujoco`` when MuJoCo is
+    installed (realistic servo lag in the app), else ``mock``."""
     if override is None:
-        return config
+        if "backend" in config.robot.model_fields_set:
+            return config
+        try:
+            import mujoco  # noqa: F401
+        except ImportError:
+            return config
+        override = "mujoco"
     backend = RobotBackend(override)
     if backend.is_physical:
         raise ValueError("--backend only selects simulated backends; configure hardware in TOML")
@@ -38,9 +50,25 @@ def resolve_backend(config: Config, override: str | None) -> Config:
     return Config.model_validate({**config.model_dump(), "robot": robot.model_dump()})
 
 
-def build_camera(kind: str, runtime_joints: Any, config: Config) -> Camera:
+def build_camera(kind: str, runtime_joints: Any, config: Config, webcam_index: int = 0) -> Camera:
+    quality = config.app.jpeg_quality
     if kind == "test":
-        return SyntheticCamera(jpeg_quality=config.app.jpeg_quality, joints=runtime_joints)
+        return SyntheticCamera(jpeg_quality=quality, joints=runtime_joints)
+    if kind in ("sim", "sim-lite"):
+        from rcfc.app.sources import SimWristCamera
+
+        renderer = "mujoco" if kind == "sim" else "lite"
+        if renderer == "mujoco":
+            try:
+                import mujoco  # noqa: F401
+            except ImportError:
+                log.warning("MuJoCo not installed: schematic sim camera (uv sync --extra sim)")
+                renderer = "lite"
+        return SimWristCamera(runtime_joints, renderer=renderer, jpeg_quality=quality)
+    if kind == "webcam":
+        from rcfc.app.sources import WebcamCamera
+
+        return WebcamCamera(webcam_index, jpeg_quality=quality)
     raise ValueError(f"unknown camera '{kind}' (choose from {', '.join(CAMERA_KINDS)})")
 
 
@@ -49,10 +77,29 @@ def build_runtime(config: Config, options: ServeOptions) -> Runtime:
     arm = create_robot(config)  # always wrapped in the SafetyGuard
     store = Store(config.paths.data_dir)
     holder: dict[str, Runtime] = {}
-    camera = build_camera(options.camera, lambda: holder["rt"].joint_positions(), config)
+    camera = build_camera(
+        options.camera, lambda: holder["rt"].joint_positions(), config, options.webcam_index
+    )
     runtime = Runtime(arm, camera, store, config.mode)
     holder["rt"] = runtime
+    runtime.finder = build_finder(runtime, camera, config)
     return runtime
+
+
+def build_finder(runtime: Runtime, camera: Camera, config: Config) -> Any:
+    """Find My Cat with the detector that fits the camera (None for the test pattern)."""
+    from rcfc.app.find import FindMyCat
+
+    if camera.simulated and hasattr(camera, "intrinsics"):
+        from rcfc.app.detection import SimulatedCatDetector
+
+        intr = camera.intrinsics  # type: ignore[attr-defined]
+        return FindMyCat(runtime, SimulatedCatDetector(intr), intr)
+    if not camera.simulated:
+        from rcfc.app.detection import YoloFrameDetector
+
+        return FindMyCat(runtime, YoloFrameDetector(config.perception))
+    return None
 
 
 def lan_addresses() -> list[str]:

@@ -65,7 +65,8 @@ uv run rcfc eval-detect data/eval/coco-val2017-cat/manifest.json   # after tools
 uv run rcfc servo-sim      # simulated visual servoing with injected detection latency
 uv run rcfc servo-sim --view --compare none   # watch it (sim + vision extras)
 uv sync --extra sim --extra vision --extra app   # + phone app backend
-uv run rcfc serve          # phone app backend (docs/APP.md)
+uv run rcfc serve          # phone app backend (docs/APP.md); --camera sim|sim-lite|webcam|test
+uv run python tools/find_trials.py --trials 20   # simulated Find My Cat success rate
 ```
 
 ## Conventions

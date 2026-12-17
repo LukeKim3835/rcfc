@@ -13,8 +13,10 @@ The robot side is the same guarded arm as everywhere else (`create_robot` →
                                           ├─ SafetyGuard(arm)   one lock, held per call
                                           ├─ camera thread      newest frame + JPEG
                                           ├─ monitor (50 Hz)    status cache, stop timing
-                                          ├─ job thread         ready pose (one at a time)
+                                          ├─ job thread         ready pose / Find My Cat
+                                          │                     (one at a time)
                                           └─ Store              SQLite + data/photos/*.jpg
+ phone ◀─ MJPEG /stream.mjpg (live view, detection boxes drawn while Find runs)
 ```
 
 ## Running it
@@ -31,11 +33,67 @@ The server prints a URL with the token for the phone (and a QR code). Open
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--camera` | `test` | frame source: `test` = moving test pattern |
-| `--backend` | config (`mock`) | simulated arm backend: `mock` or `mujoco` |
+| `--camera` | `sim` | frame source, see below |
+| `--backend` | config, else `mujoco` if installed | simulated arm backend: `mock` or `mujoco` |
+| `--webcam-index` | `0` | with `--camera webcam` |
 | `--host` | `0.0.0.0` | listen address; `127.0.0.1` = this computer only |
 | `--port` | `8000` | TCP port |
 | `-c` | `$RCFC_CONFIG` | config file (`[app]` section, see `configs/default.toml`) |
+
+### Cameras
+
+| `--camera` | Frames | Detector | Find My Cat |
+| --- | --- | --- | --- |
+| `sim` (default) | MuJoCo render of the model's wrist camera at the arm's current joints, with a cat stand-in walking on the floor | simulated (projects the true cat box, adds misses/noise/false positives like 3A) | search, aim, photo |
+| `sim-lite` | same camera model, schematic drawing (no OpenGL). `sim` falls back to it if the MuJoCo renderer can't start | simulated | search, aim, photo |
+| `webcam` | a real webcam (not on the arm) | real YOLO from 3A (`detect` extra) | waits for a cat, photographs it; the arm doesn't move |
+| `test` | moving test pattern | none | not available |
+
+Everything from `sim`/`sim-lite` is simulation and is stored with `simulated = 1`.
+The simulated cat follows `rcfc.sim.servo_sim.cat_path` (calmer settings, `APP_CAT`) in
+wall-clock time and starts off to the side so the camera has to search.
+
+## Find My Cat
+
+`rcfc.app.find.FindMyCat`, started with `POST /api/find`. A *look, then move* loop:
+
+1. Ready pose.
+2. **Search:** watch for 0.8 s; a cat counts when the 3B `TargetSelector` confirms it in
+   3 consecutive frames. Otherwise turn the base to the next scan angle: a sweep to the
+   left in 0.6 rad steps up to 3.0 rad, then to the right (the camera sees about
+   1.3 rad horizontally, so neighbouring views overlap by half).
+3. **Aim:** back-project the detection's centre to a floor point with the joint angles
+   *at capture time* (cat centre assumed 0.12 m above the floor), then
+   `camera_look_at` at the current distance and move there. If IK fails or the guard
+   refuses the pose, turn the base only.
+4. **Photo** when the cat is within 64 px of the image centre (the 3B "centred" radius).
+   Give up after 30 s (the MVP criterion, REQUIREMENTS.md).
+
+Every move is a normal guarded `move_joints` (mode speed, limits, collisions) and is
+cancelled by Stop. Joint targets are *not* streamed: continuous visual servoing on the
+real arm still needs the streaming-command design (PERCEPTION.md, 3B). Discrete moves
+are slower than servoing but need nothing new from the safety layer.
+
+With `--camera webcam` steps 1–3 are skipped (the webcam isn't on the arm).
+
+### Simulated results
+
+`tools/find_trials.py` runs Find N times (MuJoCo arm, `sim-lite` camera, simulated cat and
+detector, real time; new cat start position anywhere within ±92° and 0.7–1.4 m, new path
+and detector noise per trial). **Simulation only**; the cat model and detector are
+assumptions, not measurements.
+
+| Mode (speed limit) | Found within 30 s | Median time | Slowest found | Median final offset |
+| --- | --- | --- | --- | --- |
+| simulation (100 %) | 20 / 20 | 7.5 s | 21.9 s | 15 px |
+| supervised_interaction (50 %) | 20 / 20 | 5.9 s | 29.3 s | 15 px |
+| unattended_monitoring (25 %) | 16 / 20 | 8.0 s | 27.2 s | 17 px |
+
+2026-12-17, Linux cloud VM (4 vCPU, the three modes run at the same time), seeds 0–19,
+raw results in `docs/results/4b/find_trials_<mode>.json`. The misses in unattended mode
+are cats on the right: the sweep goes left first, and at 25 % speed the long move back
+to the right side doesn't fit in 30 s. The times vary mostly with where the cat starts
+relative to the sweep, not with the speed limit.
 
 ## Safety rules in the app
 
@@ -78,6 +136,8 @@ All routes except `/api/health` need the token.
 | POST | `/api/stop` | stop now (see above) |
 | POST | `/api/clear-fault` | acknowledge a fault (never moves) |
 | POST | `/api/ready-pose` | job: move to the watch pose (forearm level, camera 15° down) |
+| POST | `/api/find` | job: Find My Cat (progress in `job` events) |
+| GET | `/stream.mjpg?token=` | MJPEG live view (`?fps=`, `?frames=` optional) |
 | POST | `/api/capture` | save the newest frame as a photo |
 | GET | `/api/photos?limit=&before_id=` | photos, newest first |
 | GET | `/api/photos/{id}` | one photo's metadata |

@@ -43,6 +43,7 @@ by configuration; the default is simulation.
 | `rcfc.perception` (cont.) | Target selection and filtering, IBVS visual servoing | 3B ✔ (simulation) |
 | `rcfc.behaviour` | State machine | 6, 7 _planned_ |
 | `rcfc.app` | Backend for the phone app: API, WebSocket, photos, Stop ([APP.md](APP.md)) | 4A ✔ |
+| `rcfc.app` (cont.) | Sim/webcam cameras, MJPEG live view, Find My Cat | 4B ✔ (simulation) |
 | `rcfc.research` | Experiments and metrics | 9 _planned_ |
 
 The PWA frontend (React + TypeScript + Vite) will live in a separate top-level folder

@@ -177,8 +177,15 @@ class Camera:
                 next_t = time.monotonic()
                 delay = 0.0
             time.sleep(max(delay, 0.001))
+        try:
+            self._thread_exit()
+        except Exception:
+            log.exception("camera cleanup failed")
         with self._cond:
             self._cond.notify_all()
+
+    def _thread_exit(self) -> None:
+        """Clean-up that must run in the camera thread (e.g. an OpenGL context)."""
 
 
 class SyntheticCamera(Camera):

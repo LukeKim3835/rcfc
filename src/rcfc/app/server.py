@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from starlette.websockets import WebSocketDisconnect
 
 from rcfc import __version__
@@ -25,6 +25,7 @@ from rcfc.log import get_logger
 log = get_logger(__name__)
 
 STATUS_PUSH_S = 0.2  # WebSocket status updates: 5 per second
+MJPEG_BOUNDARY = b"rcfcframe"
 
 
 def _bearer(request: Request) -> str | None:
@@ -88,6 +89,51 @@ def create_app(runtime: Runtime, token: str, *, manage_runtime: bool = True) -> 
         except BusyError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return job.to_json()
+
+    @app.post("/api/find", dependencies=auth)
+    def find() -> dict[str, Any]:
+        """Job: Find My Cat (search, aim, photo). Progress arrives as ``job`` events."""
+        if runtime.finder is None:
+            raise HTTPException(status_code=503, detail="Find My Cat is not available")
+        try:
+            job = runtime.finder.start()
+        except BusyError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return job.to_json()
+
+    # -- live view -------------------------------------------------------------------------
+
+    @app.get("/stream.mjpg", dependencies=auth)
+    async def stream(
+        frames: Annotated[int | None, Query(ge=1)] = None,
+        fps: Annotated[float | None, Query(gt=0, le=30)] = None,
+    ) -> StreamingResponse:
+        """MJPEG live view (``<img src="/stream.mjpg?token=...">`` works in Safari and
+        Chrome). ``frames`` ends the stream after that many frames (for tests)."""
+        period = 1.0 / (fps or runtime.camera.fps)
+
+        async def body() -> AsyncIterator[bytes]:
+            last = -1
+            sent = 0
+            while frames is None or sent < frames:
+                frame = runtime.camera.latest()
+                if frame is None or frame.index == last:
+                    await asyncio.sleep(0.02)
+                    continue
+                last = frame.index
+                data = await asyncio.to_thread(runtime.live_jpeg, frame)
+                yield (
+                    b"--" + MJPEG_BOUNDARY + b"\r\nContent-Type: image/jpeg\r\n"
+                    b"Content-Length: " + str(len(data)).encode() + b"\r\n\r\n" + data + b"\r\n"
+                )
+                sent += 1
+                await asyncio.sleep(period)
+
+        return StreamingResponse(
+            body(),
+            media_type="multipart/x-mixed-replace; boundary=" + MJPEG_BOUNDARY.decode(),
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
 
     # -- photos ----------------------------------------------------------------------------
 

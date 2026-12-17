@@ -35,7 +35,7 @@ from typing import Any
 
 import numpy as np
 
-from rcfc.app.camera import Camera
+from rcfc.app.camera import Camera, CameraFrame, encode_jpeg
 from rcfc.app.store import Photo, Store
 from rcfc.config import OperationalMode
 from rcfc.log import get_logger
@@ -149,7 +149,11 @@ class Runtime:
         self.last_stop: dict[str, Any] | None = None
         self._last_fault_code: str | None = None
         # Newest detections to draw on the live view (set by Find My Cat).
-        self.overlay: tuple[float, list[Detection]] | None = None
+        self._overlay: tuple[float, list[Detection], Detection | None] | None = None
+        self._live_cache: tuple[int, float, bytes] | None = None
+        self._live_lock = threading.Lock()
+        # Find My Cat (``rcfc.app.find.FindMyCat``), set by ``rcfc serve``.
+        self.finder: Any = None
         self.started_at = time.time()
 
     # -- lifecycle -------------------------------------------------------------------------
@@ -369,8 +373,14 @@ class Runtime:
 
     # -- photos ----------------------------------------------------------------------------
 
-    def capture(self, trigger: str = "manual", detection: Detection | None = None) -> Photo:
-        frame = self.camera.latest()
+    def capture(
+        self,
+        trigger: str = "manual",
+        detection: Detection | None = None,
+        frame: CameraFrame | None = None,
+    ) -> Photo:
+        """Save ``frame`` (default: the newest) as a photo, without overlays."""
+        frame = frame or self.camera.latest()
         if frame is None:
             raise RuntimeError("no camera frame yet")
         photo = self.store.add_photo(
@@ -386,6 +396,26 @@ class Runtime:
         self.events.publish({"type": "photo", "photo": photo.to_json()})
         log.info("photo captured", extra={"data": {"id": photo.id, "trigger": trigger}})
         return photo
+
+    # -- live view -------------------------------------------------------------------------
+
+    def set_overlay(self, detections: list[Detection], target: Detection | None) -> None:
+        self._overlay = (time.monotonic(), list(detections), target)
+
+    def live_jpeg(self, frame: CameraFrame) -> bytes:
+        """JPEG for the live view: the frame plus recent detections (drawn for 0.5 s)."""
+        overlay = self._overlay
+        if overlay is None or time.monotonic() - overlay[0] > 0.5:
+            return self.camera.jpeg(frame)
+        with self._live_lock:
+            cache = self._live_cache
+            if cache is not None and cache[0] == frame.index and cache[1] == overlay[0]:
+                return cache[2]
+            data = encode_jpeg(
+                draw_overlay(frame.image, overlay[1], overlay[2]), self.camera.jpeg_quality
+            )
+            self._live_cache = (frame.index, overlay[0], data)
+            return data
 
     # -- monitor ---------------------------------------------------------------------------
 
@@ -434,3 +464,28 @@ class Runtime:
                 data = {"code": status.fault.code, "message": status.fault.message}
                 self.store.add_event("fault", data)
                 self.events.publish({"type": "fault", **data})
+
+
+def draw_overlay(
+    image: np.ndarray, detections: Sequence[Detection], target: Detection | None
+) -> np.ndarray:
+    import cv2
+
+    img = image.copy()
+    h, w = img.shape[:2]
+    cv2.circle(img, (w // 2, h // 2), 64, (255, 255, 255), 1, cv2.LINE_AA)
+    for det in detections:
+        color = (60, 200, 60) if det is target else (160, 160, 160)
+        p1, p2 = (round(det.x1), round(det.y1)), (round(det.x2), round(det.y2))
+        cv2.rectangle(img, p1, p2, color, 2)
+        cv2.putText(
+            img,
+            f"cat {det.confidence:.2f}",
+            (p1[0], max(p1[1] - 6, 14)),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.5,
+            color,
+            1,
+            cv2.LINE_AA,
+        )
+    return img
