@@ -19,6 +19,14 @@ sim = [
 vision = [
     "opencv-python>=4.10",
 ]
+# Cat detection and tracking (Milestone 3). Pulls PyTorch from PyPI: CUDA build on
+# Linux, CPU-only on Windows. For the RTX 5060 see docs/DEVELOPMENT.md (cu128 wheels).
+# Ultralytics is AGPL-3.0; see docs/PERCEPTION.md.
+detect = [
+    "opencv-python>=4.10",
+    "ultralytics>=8.4",
+    "lap>=0.5.12",
+]
 
 [project.scripts]
 rcfc = "rcfc.cli:main"

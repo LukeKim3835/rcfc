@@ -9,6 +9,10 @@ Commands:
 * ``fk``        forward kinematics: joint angles -> TCP and camera pose.
 * ``ik``        inverse kinematics: TCP position -> every joint solution, and which are
                 within the joint limits.
+* ``detect``    cat detection (pretrained YOLO) on a webcam, video or images, with a
+                live view; ``--track`` adds ByteTrack ids (needs the ``detect`` extra).
+* ``eval-detect`` precision/recall/AP/latency of the detector on an evaluation set built
+                by ``tools/build_detection_eval_sets.py``.
 * ``check-env`` report Python, platform and optional dependencies (MuJoCo, OpenCV, PyTorch/CUDA).
 """
 
@@ -21,7 +25,7 @@ import sys
 from collections.abc import Sequence
 
 from rcfc import __version__
-from rcfc.config import ConfigError, load_config
+from rcfc.config import ConfigError, LoggingConfig, load_config
 from rcfc.log import get_logger, setup_logging
 
 
@@ -287,7 +291,12 @@ def _cmd_check_env(_args: argparse.Namespace) -> int:
     print(f"rcfc     {__version__}")
     print(f"python   {platform.python_version()} ({sys.executable})")
     print(f"platform {platform.platform()}")
-    for label, module in [("pydantic", "pydantic"), ("mujoco", "mujoco"), ("opencv", "cv2")]:
+    for label, module in [
+        ("pydantic", "pydantic"),
+        ("mujoco", "mujoco"),
+        ("opencv", "cv2"),
+        ("yolo", "ultralytics"),
+    ]:
         print(f"{label:<8} {_module_version(module) or 'not installed'}")
 
     from rcfc.sim.meshes import default_mesh_dir, missing_or_modified
@@ -327,6 +336,215 @@ def _cmd_fetch_meshes(args: argparse.Namespace) -> int:
     print(f"all meshes present and verified in {mesh_dir}")
     print("they are not part of this repository (no license); do not commit them")
     return 0
+
+
+def _perception_config(args: argparse.Namespace):  # type: ignore[no-untyped-def]
+    """The [perception] section of the config file, with command-line overrides."""
+    config = load_config(args.config).perception
+    updates = {
+        "model": args.model,
+        "confidence_threshold": args.conf,
+        "device": args.device,
+        "image_size": args.imgsz,
+    }
+    return config.model_validate(
+        config.model_dump() | {k: v for k, v in updates.items() if v is not None}
+    )
+
+
+def _make_detector(args: argparse.Namespace):  # type: ignore[no-untyped-def]
+    from rcfc.perception.detector import YoloCatDetector
+
+    return YoloCatDetector(_perception_config(args))
+
+
+def _cmd_detect(args: argparse.Namespace) -> int:
+    import time
+    from pathlib import Path
+
+    from rcfc.perception.evaluation import LatencyStats
+    from rcfc.perception.sources import open_source
+
+    setup_logging(load_config(args.config).logging)
+    webcam = args.webcam
+    if webcam is None and args.video is None and args.image is None:
+        webcam = 0
+    try:
+        detector = _make_detector(args)
+        source = open_source(
+            webcam=webcam, video=args.video, image=args.image, width=args.width, height=args.height
+        )
+    except (ConfigError, RuntimeError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    show = not args.no_show
+    if show:
+        import cv2
+
+        from rcfc.perception.overlay import draw_detections
+
+    writer = None
+    latencies: list[float] = []
+    frames_with_cat = 0
+    print(f"source: {source.description}; model {detector.config.model} on {detector.device}")
+    print("press q or Esc in the window to quit" if show else "Ctrl+C to stop")
+    start = time.perf_counter()
+    n = 0
+    try:
+        with source:
+            for frame in source:
+                dets = detector.track(frame.image) if args.track else detector.detect(frame.image)
+                timing = detector.last_timing
+                assert timing is not None
+                if n >= 3:  # the first calls include CUDA/cuDNN warm-up
+                    latencies.append(timing.total_ms)
+                frames_with_cat += bool(dets)
+                n += 1
+                if args.image or args.verbose:
+                    boxes = "; ".join(
+                        f"{d.label}{'' if d.track_id is None else ' #' + str(d.track_id)} "
+                        f"{d.confidence:.2f} [{d.x1:.0f},{d.y1:.0f},{d.x2:.0f},{d.y2:.0f}]"
+                        for d in dets
+                    )
+                    label = frame.name or f"frame {frame.index}"
+                    print(f"{label}: {len(dets)} cat(s) {boxes} ({timing.total_ms:.1f} ms)")
+                if show or args.save:
+                    from rcfc.perception.overlay import draw_detections
+
+                    status = f"{timing.total_ms:.0f} ms  {len(dets)} cat(s)"
+                    view = draw_detections(frame.image, dets, status)
+                    if args.save:
+                        writer = _write_frame(writer, Path(args.save), view, source)
+                    if show:
+                        cv2.imshow("rcfc detect", view)
+                        delay = 0 if args.image else 1
+                        if cv2.waitKey(delay) & 0xFF in (ord("q"), 27):
+                            break
+                if args.max_frames and n >= args.max_frames:
+                    break
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if writer is not None:
+            writer.release()
+        if show:
+            cv2.destroyAllWindows()
+
+    elapsed = time.perf_counter() - start
+    print(f"{n} frames in {elapsed:.1f} s ({n / max(elapsed, 1e-9):.1f} FPS overall)")
+    print(f"frames with a cat: {frames_with_cat}/{n}")
+    if latencies:
+        print(f"detector latency: {LatencyStats.from_samples(latencies)}")
+    if args.save:
+        print(f"saved {args.save}")
+    return 0
+
+
+def _write_frame(writer, path, image, source):  # type: ignore[no-untyped-def]
+    import cv2
+
+    if writer is None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        h, w = image.shape[:2]
+        fps = getattr(source, "fps", None) or 15.0
+        writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+    writer.write(image)
+    return writer
+
+
+def _cmd_eval_detect(args: argparse.Namespace) -> int:
+    import datetime as dt
+    from pathlib import Path
+
+    import cv2
+
+    from rcfc.perception.benchmark import LOW_CONFIDENCE, environment, run_benchmark, write_report
+    from rcfc.perception.datasets import EvalSet
+
+    setup_logging(LoggingConfig(level="WARNING", directory=None))
+    try:
+        evalset = EvalSet.load(Path(args.manifest))
+        detector = _make_detector(args)
+    except (ConfigError, RuntimeError, OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    threshold = detector.config.confidence_threshold
+
+    def read(path: Path):  # type: ignore[no-untyped-def]
+        image = cv2.imread(str(path), cv2.IMREAD_COLOR)
+        if image is None:
+            raise RuntimeError(f"could not read {path}")
+        return image
+
+    def timing() -> tuple[float, float | None]:
+        t = detector.last_timing
+        assert t is not None
+        return t.total_ms, t.inference_ms
+
+    def progress(i: int, total: int) -> None:
+        if i % 100 == 0 or i == total:
+            print(f"  {i}/{total} images", file=sys.stderr)
+
+    print(f"{evalset.name}: {evalset.counts()}")
+    print(f"model {detector.config.model} on {detector.device}, imgsz {detector.config.image_size}")
+    result = run_benchmark(
+        evalset,
+        lambda img: detector.detect(img, confidence=LOW_CONFIDENCE),
+        read_image=read,
+        timing=timing,
+        progress=progress,
+    )
+    summary = result.summary(threshold)
+    op, best = summary["at_threshold"], summary["best_f1"]
+    print(f"AP@0.5: {summary['ap50']:.3f}")
+    for name, p in (
+        (f"conf >= {threshold:.2f}", op),
+        (f"best F1 (conf >= {best['threshold']:.2f})", best),
+    ):
+        print(
+            f"{name}: precision {p['precision']:.3f}, recall {p['recall']:.3f}, F1 {p['f1']:.3f} "
+            f"(TP {p['tp']}, FP {p['fp']}, FN {p['fn']}); images with a cat found "
+            f"{p['images_with_cat_found']}/{p['images_with_cat']}, false alarms on cat-free "
+            f"images {p['images_without_cat_false_alarm']}/{p['images_without_cat']}"
+        )
+    for tag, rate in summary["false_alarm_rate_by_tag"].items():
+        print(f"  false-alarm rate on {tag} images at conf >= {threshold:.2f}: {rate:.3f}")
+    print(f"latency (whole detect call): {result_latency(summary['latency_ms'])}")
+    if "inference_ms" in summary:
+        print(f"latency (network only):      {result_latency(summary['inference_ms'])}")
+
+    if args.out:
+        write_report(
+            Path(args.out),
+            {
+                "dataset": evalset.name,
+                "manifest": str(args.manifest),
+                "model": detector.config.model,
+                "image_size": detector.config.image_size,
+                "device": detector.device,
+                "threshold": threshold,
+                "date": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+                "environment": environment(),
+                **summary,
+            },
+        )
+        print(f"wrote {args.out}")
+    return 0
+
+
+def result_latency(stats: dict[str, float]) -> str:
+    from rcfc.perception.evaluation import LatencyStats
+
+    return str(LatencyStats(**stats))
+
+
+def _add_detector_options(p: argparse.ArgumentParser) -> None:
+    p.add_argument("-c", "--config", help="TOML config file ([perception] section)")
+    p.add_argument("--model", help="weights path or official name, e.g. yolo26n.pt, yolo11s.pt")
+    p.add_argument("--conf", type=float, help="confidence threshold (default from config)")
+    p.add_argument("--device", help="auto | cpu | cuda:0")
+    p.add_argument("--imgsz", type=int, help="network input size (multiple of 32)")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -376,6 +594,33 @@ def build_parser() -> argparse.ArgumentParser:
     )
     fetch.add_argument("--dir", help="target folder (default: $RCFC_MESH_DIR or data/meshes)")
     fetch.set_defaults(func=_cmd_fetch_meshes)
+
+    detect = sub.add_parser(
+        "detect", help="detect cats on a webcam (default 0), video file or images"
+    )
+    src = detect.add_mutually_exclusive_group()
+    src.add_argument("--webcam", type=int, nargs="?", const=0, metavar="INDEX")
+    src.add_argument("--video", help="video file")
+    src.add_argument("--image", help="image file or folder of images")
+    _add_detector_options(detect)
+    detect.add_argument("--track", action="store_true", help="ByteTrack ids across frames")
+    detect.add_argument("--save", help="write the annotated frames to this .mp4 file")
+    detect.add_argument("--no-show", action="store_true", help="no window (headless)")
+    detect.add_argument("--max-frames", type=int, help="stop after this many frames")
+    detect.add_argument("--width", type=int, help="requested camera width in pixels")
+    detect.add_argument("--height", type=int, help="requested camera height in pixels")
+    detect.add_argument("-v", "--verbose", action="store_true", help="print every frame")
+    detect.set_defaults(func=_cmd_detect)
+
+    eval_detect = sub.add_parser(
+        "eval-detect", help="precision/recall/AP/latency on an evaluation-set manifest"
+    )
+    eval_detect.add_argument(
+        "manifest", help="manifest.json from tools/build_detection_eval_sets.py"
+    )
+    _add_detector_options(eval_detect)
+    eval_detect.add_argument("--out", help="write the results as JSON here")
+    eval_detect.set_defaults(func=_cmd_eval_detect)
 
     check_env = sub.add_parser("check-env", help="report Python and optional dependencies")
     check_env.set_defaults(func=_cmd_check_env)

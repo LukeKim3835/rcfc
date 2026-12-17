@@ -33,6 +33,18 @@ unattended_motion_validated = false
 # max_velocity_rad_s = 4.18
 # max_acceleration_rad_s2 = ...   # optional; unknown for the RoArm-M2-S until measured
 
+[perception]
+# Ultralytics weights: a path, or an official name downloaded once into model_dir.
+# Pretrained on COCO; only the "cat" class is used. See docs/PERCEPTION.md.
+model = "yolo26n.pt"
+model_dir = "data/models"
+# Detections below this confidence are dropped (chosen from the 3A evaluation).
+confidence_threshold = 0.25
+# Network input size in pixels (multiple of 32).
+image_size = 640
+# "auto" (CUDA if available, else CPU), "cpu", or e.g. "cuda:0".
+device = "auto"
+
 [logging]
 level = "INFO"
 # JSON-lines log files, one per run. Remove the key to disable file logging.

@@ -146,9 +146,24 @@ class PathsConfig(_Section):
     data_dir: Path = Path("data")
 
 
+class PerceptionConfig(_Section):
+    # Ultralytics weights: a file path, or an official name (e.g. "yolo26n.pt") that is
+    # downloaded once into model_dir. Pretrained on COCO; only the "cat" class is used.
+    model: str = "yolo26n.pt"
+    model_dir: Path = Path("data/models")
+    # Detections below this confidence are dropped. Chosen from the 3A evaluation
+    # (docs/PERCEPTION.md); lower it to find more cats at the cost of false alarms.
+    confidence_threshold: float = Field(default=0.25, gt=0.0, lt=1.0)
+    # Network input size in pixels (multiple of 32).
+    image_size: int = Field(default=640, ge=160, le=1280, multiple_of=32)
+    # "auto" (CUDA if available, else CPU), "cpu", or a CUDA device such as "cuda:0".
+    device: str = "auto"
+
+
 class Config(_Section):
     mode: OperationalMode = OperationalMode.SIMULATION
     robot: RobotConfig = Field(default_factory=RobotConfig)
+    perception: PerceptionConfig = Field(default_factory=PerceptionConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
     paths: PathsConfig = Field(default_factory=PathsConfig)
 

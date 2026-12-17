@@ -51,6 +51,7 @@ uv sync                    # install core + dev dependencies
 uv sync --extra sim        # + MuJoCo
 uv run rcfc fetch-meshes   # official arm meshes into data/meshes (git-ignored)
 uv sync --extra vision     # + OpenCV
+uv sync --extra detect     # + Ultralytics YOLO, PyTorch, OpenCV (cat detection)
 uv run pytest              # tests
 uv run ruff check .        # lint
 uv run ruff format .       # format
@@ -59,6 +60,8 @@ uv run rcfc mock-demo      # mock arm + safety guard scenarios
 uv run rcfc sim-demo       # MuJoCo arm model (needs --extra sim); --view opens the viewer
 uv run rcfc sim-view       # MuJoCo viewer with joint sliders (no safety guard, sim only)
 uv run rcfc fk 0 0 1.5708  # forward kinematics; `rcfc ik X Y Z` for inverse
+uv run rcfc detect         # cat detection on webcam 0 (--video, --image, --track)
+uv run rcfc eval-detect data/eval/coco-val2017-cat/manifest.json   # after tools/build_detection_eval_sets.py
 ```
 
 ## Conventions
@@ -82,6 +85,9 @@ uv run rcfc fk 0 0 1.5708  # forward kinematics; `rcfc ik X Y Z` for inverse
   commit them or anything that reproduces their shape beyond fitted bounds. Code must
   work without them (box fallback; mesh tests skip). After changing collision pieces run
   `tools/fit_collision_capsules.py --write` (tests check containment).
+- Perception code must not import Ultralytics, PyTorch or OpenCV at module level; tests
+  inject fake models (`tests/test_detector.py`) so CI never downloads weights. Tests that
+  need OpenCV use `pytest.importorskip("cv2")`; CI installs the `vision` extra.
 - Avoid new dependencies unless they clearly pay for themselves; heavy ones go in optional
   extras.
 - Do not duplicate information across docs; link instead.
