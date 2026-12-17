@@ -1,7 +1,8 @@
 # Perception
 
-Milestone 3A: find the cat in a camera image. Tracking and visual servoing (3B) build on
-this.
+Milestone 3A: find the cat in a camera image. Milestone 3B: keep one cat as the target
+and turn the wrist camera towards it (visual servoing), tested in simulation with
+injected latency.
 
 ## Cat detection (3A)
 
@@ -115,3 +116,123 @@ uv run rcfc eval-detect data/eval/coco-val2017-cat/manifest.json --device cuda:0
 ```
 
 GPU on Windows: see DEVELOPMENT.md (the locked PyTorch from PyPI is CPU-only there).
+
+## Tracking and visual servoing (3B)
+
+Everything in this section is **simulation**. The real-arm part waits for the hardware
+(Milestone 5/6).
+
+| Module | What it does |
+| --- | --- |
+| `perception.targeting` | `TargetSelector`: one target from each frame's detections (same ByteTrack id; otherwise nearest inside a gate around the expected position; a new target needs 3 consistent frames). `ConstantVelocityFilter`: alpha-beta filter with capture-time stamps |
+| `perception.servo` | Camera model (`CameraIntrinsics`, fovy 60 degrees like the MJCF), `interaction_matrix`, `camera_jacobian`, `project` / `back_project`, `VisualServoController` (IBVS + safety limits) |
+| `sim.servo_sim` | Cat path generator, simulated detector, kinematic and MuJoCo servo models, `run_episode` with metrics |
+
+ByteTrack itself comes with Ultralytics: `rcfc detect --track` shows the ids on a live
+camera or video. Without labelled cat video its id switches are not measured yet.
+
+### Visual servoing in one page
+
+The goal is to keep the cat at the image centre. Let `s = (x, y)` be the cat's centre
+in normalised image coordinates (pixels minus principal point, divided by the focal
+length). For a point that does not move, the image motion caused by the camera's own
+motion is
+
+    s_dot = L(x, y, Z) . v_cam          L: 2 x 6 "interaction matrix", Z: depth
+
+where `v_cam = (v, w)` is the camera's linear and angular velocity in its own frame. The
+camera is carried by the arm, so `v_cam = J_cam(q) . q_dot`, with `J_cam` built from the
+joint axes exactly like the TCP Jacobian in KINEMATICS.md (column i: `w_i x (p_cam - o_i)`
+and `w_i`, rotated into the camera frame). Together `s_dot = J_s . q_dot` with the 2 x 3
+image Jacobian `J_s = L . J_cam` (checked against finite differences in
+`tests/test_visual_servo.py`). Asking the error `e = s - s*` to decay as `e_dot = -gain . e`
+gives the IBVS law
+
+    q_dot = -gain . J_s^+ . e  +  (I - J_s^+ J_s) . k (q_nominal - q)
+
+Two image coordinates do not use all three joints; the second term spends the remaining
+freedom (roughly "move along the line of sight") on staying near the ready posture.
+`Z` comes from intersecting the viewing ray with the floor (the cat walks on it), so no
+extra sensor is needed.
+
+Safety (`VisualServoController.command`): joint rates are scaled down together to the
+mode's velocity limit (0.5 x vendor maximum in supervised mode), targets are clipped to
+the joint range minus 0.05 rad, and a target that the collision checker rejects is not
+sent (the arm holds). The loop streams joint targets at 50 Hz; the current `RobotArm`
+interface only has whole motions (`move_joints`), so **how streaming targets go through
+`SafetyGuard` is an open design decision** for Milestone 5 (proposal: a
+`stream_joint_target` command validated per step with the same limit, velocity and
+collision checks, plus a watchdog that stops the arm if targets stop arriving).
+
+### Latency, and three ways to deal with it
+
+A detection describes the past: the image was captured `latency` seconds ago, and the
+camera and the cat have both moved since. Three ways of using it:
+
+* **none**: use the pixel position as if it were current.
+* **ego**: convert it to a floor point with the camera pose *at capture time* (the loop
+  keeps a history of joint positions), then project that point with the *current*
+  pose. This removes the error caused by our own motion.
+* **predict**: ego, plus a constant-velocity filter on the floor point, predicted forward
+  to now. This also accounts for the cat's motion.
+
+Why latency hurts: the loop is an integrator with a delay. For gain `k` and total delay
+`T` it stays stable only while roughly `k . T < pi / 2`. With `k = 6/s` that is
+`T < 0.26 s`, and `T` is the detection latency plus half a camera frame plus the servo lag
+(about 0.06 s in the model), so trouble starts at about 0.2 s of detection latency.
+
+### Experiment
+
+`tools/servo_latency_experiment.py`: 60 s episodes, 10 seeded cat paths per setting (cat:
+45 x 20 x 25 cm box walking 0.3, trotting 0.7 or dashing 1.5 m/s between random points
+0.7 to 1.4 m in front of the robot, pausing in between). Simulated detector (assumed, not
+measured): 30 fps, found with probability 0.9 when at least 40 % of the box is in the
+image, 3 % box-edge noise, 1 % false positives per frame, latency as set +-10 ms.
+Supervised-mode speed limit. Kinematic servo model (first-order lag 0.06 s, vendor speed
+limit); a subset re-run with the MuJoCo servo model. When the target is lost for 0.7 s
+the arm holds still (searching is Milestone 6). Raw rows:
+[results/3b](results/3b).
+
+![Visual servoing vs latency](images/servo_latency.png)
+
+Fraction of time the cat is within 64 px of the image centre (10 episodes each):
+
+| Gain | Compensation | 0 s | 0.1 s | 0.2 s | 0.3 s | 0.5 s |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2.5/s | none | 0.74 | 0.74 | 0.71 | 0.62 | 0.27 |
+| 2.5/s | ego | 0.74 | 0.62 | 0.53 | 0.47 | 0.38 |
+| 2.5/s | predict | 0.75 | 0.78 | 0.75 | 0.72 | 0.63 |
+| 6/s | none | 0.67 | 0.70 | 0.25 | 0.03 | 0.02 |
+| 6/s | ego | 0.90 | 0.82 | 0.73 | 0.62 | 0.48 |
+| 6/s | predict | **0.93** | **0.90** | **0.84** | **0.79** | **0.67** |
+
+MuJoCo servo model, gain 6/s, 3 episodes each: none 0.88 (0 s) and 0.46 (0.2 s);
+predict 0.93 (0 s) and 0.86 (0.2 s). Same picture as the kinematic model.
+
+![One episode with and without compensation](images/servo_timeseries.png)
+
+What it shows (in simulation, with an assumed detector):
+
+* **Without compensation a fast loop oscillates.** At gain 6/s and 0.2 s latency the
+  image error swings by +-150 px at about 1 Hz until the cat escapes (time series above);
+  the joints travel about 2.6 times as far as with prediction. Lowering the gain to 2.5/s keeps it stable up to
+  about 0.3 s, but the cat is centred less often.
+* **Ego-motion compensation alone removes the oscillation** (flat joint travel) but lags
+  a moving cat, so it loses to "none" at low gain.
+* **Prediction wins everywhere**: it allows the high gain and degrades gracefully, still
+  0.79 centred at 0.3 s. It costs more joint motion (the camera anticipates the cat).
+* Defaults: `predict`, gain 6/s. Re-check once the real camera latency is measured
+  (`rcfc detect` prints it; target well below 0.2 s).
+
+Not modelled: the camera's own motion blur and rolling shutter, a cat climbing or
+jumping (it stays on the floor plane), occlusions, the gripper in view, a camera that is
+not exactly where the model says. The tracker's real id switches are not measured.
+
+### Commands
+
+```powershell
+uv run rcfc servo-sim                                   # 60 s, latency 0.1 s, predict, gain 6
+uv run rcfc servo-sim --latency 0.3 --compensation none # watch it fall apart
+uv run rcfc servo-sim --plant mujoco --seed 3           # MuJoCo servo model (sim extra)
+uv run --extra sim --with matplotlib python tools/servo_latency_experiment.py
+```

@@ -13,6 +13,8 @@ Commands:
                 live view; ``--track`` adds ByteTrack ids (needs the ``detect`` extra).
 * ``eval-detect`` precision/recall/AP/latency of the detector on an evaluation set built
                 by ``tools/build_detection_eval_sets.py``.
+* ``servo-sim`` simulated visual servoing: a cat walks, the wrist camera sees it through
+                a simulated detector with injected latency, the arm follows (3B).
 * ``check-env`` report Python, platform and optional dependencies (MuJoCo, OpenCV, PyTorch/CUDA).
 """
 
@@ -539,6 +541,56 @@ def result_latency(stats: dict[str, float]) -> str:
     return str(LatencyStats(**stats))
 
 
+def _cmd_servo_sim(args: argparse.Namespace) -> int:
+    from rcfc.config import Config, OperationalMode
+    from rcfc.perception.servo import ServoGains
+    from rcfc.safety.modes import policy_for
+    from rcfc.sim.servo_sim import Compensation, DetectorModel, EpisodeConfig, run_episode
+
+    setup_logging(LoggingConfig(level="WARNING", directory=None))
+    limits = [j.to_limit() for j in Config().robot.joints]
+    scale = policy_for(OperationalMode(args.mode)).velocity_scale
+    cfg = EpisodeConfig(
+        duration_s=args.duration,
+        seed=args.seed,
+        compensation=Compensation(args.compensation),
+        gains=ServoGains(gain=args.gain),
+        detector=DetectorModel(latency_s=args.latency),
+        velocity_scale=scale,
+    )
+    plant = None
+    if args.plant == "mujoco":
+        try:
+            from rcfc.sim.servo_sim import MuJoCoPlant
+        except ImportError:
+            print(
+                "error: the MuJoCo plant needs the sim extra: uv sync --extra sim", file=sys.stderr
+            )
+            return 2
+        plant = MuJoCoPlant()
+    print(
+        f"SIMULATION ({args.plant} servo model, simulated detector): {args.duration:g} s, "
+        f"seed {args.seed}, latency {args.latency:g} s, compensation {args.compensation}, "
+        f"gain {args.gain:g}/s, mode {args.mode} (velocity x{scale:g})"
+    )
+    metrics = run_episode(cfg, limits, plant).metrics()
+    labels = {
+        "in_view": "cat in view (fraction of time)",
+        "centered": "cat within 64 px of centre",
+        "rms_error_px": "RMS image error while in view (px)",
+        "p95_error_px": "95th percentile image error (px)",
+        "tracking": "controller had a target",
+        "lost_events": "times the target was lost",
+        "joint_travel_rad": "total joint travel (rad)",
+        "peak_speed_rad_s": "peak joint speed (rad/s)",
+        "velocity_clamps": "control steps with velocity clamped",
+        "collision_refusals": "targets refused by the collision check",
+    }
+    for key, label in labels.items():
+        print(f"  {label:<40} {metrics[key]:.3f}")
+    return 0
+
+
 def _add_detector_options(p: argparse.ArgumentParser) -> None:
     p.add_argument("-c", "--config", help="TOML config file ([perception] section)")
     p.add_argument("--model", help="weights path or official name, e.g. yolo26n.pt, yolo11s.pt")
@@ -621,6 +673,23 @@ def build_parser() -> argparse.ArgumentParser:
     _add_detector_options(eval_detect)
     eval_detect.add_argument("--out", help="write the results as JSON here")
     eval_detect.set_defaults(func=_cmd_eval_detect)
+
+    servo = sub.add_parser(
+        "servo-sim", help="simulated visual servoing with injected detection latency"
+    )
+    servo.add_argument("--latency", type=float, default=0.1, help="detection latency (s)")
+    servo.add_argument("--compensation", choices=["none", "ego", "predict"], default="predict")
+    servo.add_argument("--gain", type=float, default=6.0, help="IBVS gain (1/s)")
+    servo.add_argument("--duration", type=float, default=60.0)
+    servo.add_argument("--seed", type=int, default=0, help="cat path and detector noise")
+    servo.add_argument("--plant", choices=["kinematic", "mujoco"], default="kinematic")
+    servo.add_argument(
+        "--mode",
+        default="supervised_interaction",
+        choices=["simulation", "hardware_test", "supervised_interaction", "unattended_monitoring"],
+        help="operational mode (sets the velocity limit)",
+    )
+    servo.set_defaults(func=_cmd_servo_sim)
 
     check_env = sub.add_parser("check-env", help="report Python and optional dependencies")
     check_env.set_defaults(func=_cmd_check_env)

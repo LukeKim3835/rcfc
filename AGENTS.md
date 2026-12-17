@@ -62,6 +62,7 @@ uv run rcfc sim-view       # MuJoCo viewer with joint sliders (no safety guard, 
 uv run rcfc fk 0 0 1.5708  # forward kinematics; `rcfc ik X Y Z` for inverse
 uv run rcfc detect         # cat detection on webcam 0 (--video, --image, --track)
 uv run rcfc eval-detect data/eval/coco-val2017-cat/manifest.json   # after tools/build_detection_eval_sets.py
+uv run rcfc servo-sim      # simulated visual servoing with injected detection latency
 ```
 
 ## Conventions
