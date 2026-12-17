@@ -4,8 +4,8 @@ _Last updated: 2026-12-17_
 
 ## Current milestone
 
-**Milestone 4 — Phone app and backend** (week 1, ahead of plan). 4A (backend core) in
-review. 3B's real-arm part waits for the hardware.
+**Milestone 4 — Phone app and backend** (week 1, ahead of plan). 4A (backend core) and
+4B (live view, Find My Cat) in review. 3B's real-arm part waits for the hardware.
 
 ## Completed milestones
 
@@ -100,6 +100,15 @@ review. 3B's real-arm part waits for the hardware.
   clear fault, ready pose, capture, photo gallery API, WebSocket with status/events/stop),
   `rcfc serve` (LAN URL + QR code), `[app]` config section, `app` extra. APP.md.
 
+- 4B: simulated wrist camera for the app (`rcfc.app.sources.SimWristCamera`: MuJoCo
+  render at the arm's current joints with a cat stand-in, or a schematic renderer
+  without OpenGL), webcam camera, simulated and YOLO detectors behind one interface,
+  MJPEG live view (`/stream.mjpg`, detection boxes while Find runs), Find My Cat job
+  (`rcfc.app.find`: ready pose, sweep search, back-projection + `camera_look_at` aiming
+  with discrete guarded moves, photo when within 64 px; 30 s limit), `POST /api/find`,
+  `rcfc serve --camera sim|sim-lite|webcam|test` (MuJoCo backend by default when
+  installed), `tools/find_trials.py`.
+
 ## Verified tests
 
 - 2026-12-16, 1A, Linux, Python 3.12.3: 24 passed; CI green on Ubuntu and Windows.
@@ -144,6 +153,13 @@ review. 3B's real-arm part waits for the hardware.
   stop latency logged, photos, WebSocket stop). Ruff clean. `rcfc serve` started; health,
   capture and 401-without-token checked with curl. Not yet tried from a phone.
 
+- 2026-12-17, 4B, Linux: `uv run pytest` → 217 passed, 4 skipped (meshes not fetched);
+  7 new tests (schematic render, MJPEG framing, Find finds a cat to the side and photographs
+  it through the guard, Stop cancels Find and nothing moves afterwards, fixed camera
+  never moves the arm, timeout). MuJoCo wrist render checked under Xvfb (15 fps).
+  SIMULATED Find trials, 20 per mode: found within 30 s 20/20 (simulation), 20/20
+  (supervised), 16/20 (unattended, 25 % speed). Table in APP.md.
+
 ## Known issues and limitations
 
 - PyTorch comes from PyPI in the lock file: CPU-only on Windows. The CUDA wheels need a
@@ -159,6 +175,9 @@ review. 3B's real-arm part waits for the hardware.
   the real arm servos (decision for Luke, Milestone 5).
 - 3B results rest on an assumed detector model and a floor-bound cat; no search when the
   cat is lost (Milestone 6).
+- Find My Cat aims with discrete moves (no streaming); in unattended mode (25 % speed) a
+  cat on the far right side can take longer than 30 s (simulated 16/20). Search order
+  could start towards where the cat was last seen.
 - No license chosen yet.
 - Mock motion is linear interpolation with no acceleration limit; smooth profiles and
   acceleration checks come in 2C.
