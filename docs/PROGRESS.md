@@ -4,8 +4,9 @@ _Last updated: 2026-12-17_
 
 ## Current milestone
 
-**Milestone 4 — Phone app and backend** (week 1, ahead of plan). 4A (backend core) and
-4B (live view, Find My Cat) in review. 3B's real-arm part waits for the hardware.
+**Milestone 4 — Phone app and backend** (week 1, ahead of plan). 4A (backend core),
+4B (live view, Find My Cat) and 4C (phone app) in review. Next: Luke tries it from the
+iPhone. 3B's real-arm part waits for the hardware.
 
 ## Completed milestones
 
@@ -109,6 +110,12 @@ _Last updated: 2026-12-17_
   `rcfc serve --camera sim|sim-lite|webcam|test` (MuJoCo backend by default when
   installed), `tools/find_trials.py`.
 
+- 4C: phone app in `web/` (React + TypeScript + Vite, installable web app): Find, Live,
+  Photos, photo viewer, Status; STOP in the top bar on every screen (WebSocket, HTTP
+  fallback after 300 ms); connection dot, fault banner, toasts for photos/stops/faults;
+  token from the QR-code URL or pasted. Served by `rcfc serve` at `/` (`--web-dir`).
+  CI builds and typechecks it. Windows + iPhone setup and firewall steps in APP.md.
+
 ## Verified tests
 
 - 2026-12-16, 1A, Linux, Python 3.12.3: 24 passed; CI green on Ubuntu and Windows.
@@ -160,6 +167,13 @@ _Last updated: 2026-12-17_
   SIMULATED Find trials, 20 per mode: found within 30 s 20/20 (simulation), 20/20
   (supervised), 16/20 (unattended, 25 % speed). Table in APP.md.
 
+- 2026-12-17, 4C, Linux: `uv run pytest` → 219 passed, 4 skipped; `npm run build`
+  (tsc + Vite) clean. End to end with `rcfc serve` (MuJoCo arm, MuJoCo wrist render under
+  Xvfb) and headless Chromium emulating an iPhone 15 (Playwright): token from URL, Find →
+  found in 5.6 s → toast and photo, gallery, viewer, STOP during Find (UI confirmation
+  59 ms; server: command 15.5 ms, standstill 36 ms, simulated), status; no console
+  errors. Not yet tried on a real iPhone or on Windows.
+
 ## Known issues and limitations
 
 - PyTorch comes from PyPI in the lock file: CPU-only on Windows. The CUDA wheels need a
@@ -178,6 +192,8 @@ _Last updated: 2026-12-17_
 - Find My Cat aims with discrete moves (no streaming); in unattended mode (25 % speed) a
   cat on the far right side can take longer than 30 s (simulated 16/20). Search order
   could start towards where the cat was last seen.
+- Phone app over plain HTTP: no offline mode (service workers need HTTPS), Web Share not
+  available (save photos by long-press). iOS Home Screen apps ask for the token once.
 - No license chosen yet.
 - Mock motion is linear interpolation with no acceleration limit; smooth profiles and
   acceleration checks come in 2C.
@@ -216,6 +232,8 @@ _Last updated: 2026-12-17_
 | 2026-12-17 | Visual servoing: IBVS on the cat centre, floor-plane depth, latency compensation by prediction, gain 6/s | Proposed (3B, simulation) |
 | 2026-12-17 | Cat detector: pretrained `yolo26n` (Ultralytics, AGPL-3.0), conf 0.25, no training; evaluated on COCO val2017 + Open Images | Proposed (3A) |
 | 2026-12-17 | App backend: FastAPI + WebSocket + SQLite, one process; single shared token, generated once; plain HTTP on the home LAN | Proposed (4A) |
+| 2026-12-17 | Find My Cat uses discrete guarded moves (look, then move); no joint streaming until its safety design is decided | Proposed (4B) |
+| 2026-12-17 | Phone app: React + TS + Vite in `web/`, built and served by the Python server (one port); no service worker | Proposed (4C) |
 | 2026-12-16 | Waveshare's meshes are downloaded at a pinned commit and never committed (no license file in `roarm_ws`); the MJCF keeps box shapes as fallback | Proposed (2D) |
 
 ## Next recommended task

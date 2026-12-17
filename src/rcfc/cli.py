@@ -659,6 +659,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         host=args.host,
         port=args.port,
         webcam_index=args.webcam_index,
+        web_dir=args.web_dir,
     )
     try:
         serve(config, options)
@@ -790,6 +791,7 @@ def build_parser() -> argparse.ArgumentParser:
         "OpenGL; webcam: real webcam + YOLO (detect extra); test: test pattern",
     )
     serve.add_argument("--webcam-index", type=int, default=0, help="with --camera webcam")
+    serve.add_argument("--web-dir", help="built phone app to serve (default: web/dist)")
     serve.add_argument(
         "--backend",
         choices=["mock", "mujoco"],

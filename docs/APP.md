@@ -1,5 +1,7 @@
 # Phone app and backend (Milestone 4)
 
+Quick start on Windows: [Running it](#running-it-windows-phone-on-the-same-wi-fi).
+
 The phone talks to one Python process on the laptop (`rcfc serve`): a FastAPI server
 with a JSON API, a WebSocket for live status and Stop, and photo storage in SQLite.
 The robot side is the same guarded arm as everywhere else (`create_robot` →
@@ -19,26 +21,96 @@ The robot side is the same guarded arm as everywhere else (`create_robot` →
  phone ◀─ MJPEG /stream.mjpg (live view, detection boxes drawn while Find runs)
 ```
 
-## Running it
+## Running it (Windows, phone on the same Wi-Fi)
 
-Windows (PowerShell, in the repository folder):
+One-time setup, PowerShell in the repository folder:
 
 ```powershell
+winget install OpenJS.NodeJS.LTS        # Node.js, only needed to build the phone app
+# open a new PowerShell window so `npm` is on PATH, then:
 uv sync --extra sim --extra vision --extra app
-uv run rcfc serve
+cd web; npm install; npm run build; cd ..
 ```
 
-The server prints a URL with the token for the phone (and a QR code). Open
-`http://127.0.0.1:8000/api/status?token=...` in a browser on the laptop to check it.
+Every time:
+
+```powershell
+uv run --no-sync rcfc serve
+```
+
+(`--no-sync` keeps a hand-installed CUDA PyTorch, see DEVELOPMENT.md; without the
+`detect` extra plain `uv run rcfc serve` is fine.)
+
+The server prints the phone URL with the token (`http://192.168.x.x:8000/?token=...`)
+and a QR code. On the iPhone: open the Camera app, point it at the QR code, tap the link.
+Safari opens the app and remembers the token. To get an app icon: Share → **Add to Home
+Screen**. The Home Screen app has its own storage on iOS, so it asks for the token once:
+paste the printed URL (or the token from `data/app/token.txt`).
+
+**If the phone can't connect:**
+
+1. The first time `rcfc serve` runs, Windows asks whether Python may accept connections.
+   Tick **Private networks** and click **Allow**. If the dialog was dismissed, add the rule
+   in an *administrator* PowerShell:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "RCFC app (TCP 8000)" -Direction Inbound `
+     -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private
+   ```
+
+2. The home Wi-Fi must be a *Private* network on the laptop: Settings → Network &
+   internet → Wi-Fi → (your network) → Network profile type → **Private**
+   (`Get-NetConnectionProfile` shows it). Public networks block incoming connections.
+3. Phone and laptop on the same network, not a guest network (guest Wi-Fi usually isolates
+   devices). Check from the laptop first: `http://127.0.0.1:8000/api/health`.
+4. The laptop's address can change after a reboot (DHCP); the printed URL is always
+   current. A DHCP reservation on the router keeps it fixed.
+
+Keep the laptop awake while using the app (Settings → System → Power: never sleep on
+power). Stop the server with Ctrl+C.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--camera` | `sim` | frame source, see below |
 | `--backend` | config, else `mujoco` if installed | simulated arm backend: `mock` or `mujoco` |
 | `--webcam-index` | `0` | with `--camera webcam` |
+| `--web-dir` | `web/dist` | built phone app |
 | `--host` | `0.0.0.0` | listen address; `127.0.0.1` = this computer only |
 | `--port` | `8000` | TCP port |
 | `-c` | `$RCFC_CONFIG` | config file (`[app]` section, see `configs/default.toml`) |
+
+Real webcam with the real YOLO detector (arm stays still; Find waits for the cat and
+photographs it): `uv sync --extra sim --extra detect --extra app`, then
+`uv run --no-sync rcfc serve --camera webcam`.
+
+## The phone app
+
+`web/`: React + TypeScript + Vite, built to `web/dist` and served by `rcfc serve` at `/`
+(one port for app, API and stream). An installable web app (manifest, icons, Home Screen
+mode); no service worker, because browsers only allow those over HTTPS or on
+`localhost`, so there is no offline mode.
+
+![Find My Cat on an iPhone-sized screen (simulation)](images/app_find.png)
+
+| Screen | What it does |
+| --- | --- |
+| **Find** (start screen) | live view, one "Find my cat" button, progress (searching / aiming / found), the photo when found |
+| **Live** | live view (MJPEG) and "Take photo" |
+| **Photos** | gallery, newest first; new photos appear by themselves |
+| Photo viewer | full photo, when/how it was taken, detection confidence, delete; long-press to save |
+| **Status** | arm state, backend, mode and speed limit, joint angles, fault + Clear fault, Ready pose, last stop with measured latency, camera, log out |
+
+**STOP** is in the top bar on every screen, also over the photo viewer. It is sent over
+the WebSocket; if the server hasn't confirmed it within 300 ms it is sent again over HTTP.
+It pulses while the arm moves. A dot shows the connection (green = live status within
+the last 2 s); a banner shows when the robot is unreachable or in fault. New photos,
+stops (with standstill time) and faults appear as a toast on any screen.
+
+Development with hot reload: `rcfc serve` in one terminal, `cd web; npm run dev` in
+another, then open `http://<laptop>:5173/?token=...` (Vite forwards the API to port
+8000).
+
+![Gallery, photo viewer, after Stop, status (simulation)](images/app_screens.png)
 
 ### Cameras
 

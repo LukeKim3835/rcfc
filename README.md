@@ -42,6 +42,14 @@ uv run rcfc info             # show the resolved configuration (simulation by de
 uv run rcfc check-env        # report MuJoCo / OpenCV / PyTorch availability
 ```
 
+Phone app (simulated arm, camera and cat): see [docs/APP.md](docs/APP.md).
+
+```powershell
+uv sync --extra sim --extra vision --extra app
+cd web; npm install; npm run build; cd ..
+uv run rcfc serve            # prints a URL + QR code for the phone (same Wi-Fi)
+```
+
 ## Repository layout
 
 ```text
@@ -54,7 +62,8 @@ src/rcfc/
   sim/           MuJoCo model, virtual camera, fault injection             — Milestone 2A+
   perception/    camera, cat detection, tracking                           — Milestone 3A+
   behaviour/     rule-based state machine                                   — Milestone 6+
-  app/           FastAPI backend for the mobile PWA                         — Milestone 4
+  app/           phone app backend: API, WebSocket, live view, Find My Cat  — Milestone 4
+web/             phone app (React + TypeScript + Vite)                     — Milestone 4
   research/      experiments, metrics, analysis                             — Milestone 9+
 configs/         TOML configuration files
 tests/           pytest suite (runs without hardware)
@@ -73,6 +82,7 @@ docs/            project documentation (start with PROJECT_OVERVIEW.md)
 | [SAFETY](docs/SAFETY.md) | Operational modes and safety rules |
 | [DEVELOPMENT](docs/DEVELOPMENT.md) | Environment setup, commands, workflow |
 | [RESEARCH](docs/RESEARCH.md) | Research questions and metrics |
+| [APP](docs/APP.md) | Phone app and backend: running it, Find My Cat, API, security |
 | [PROGRESS](docs/PROGRESS.md) | Current milestone, decisions, known issues |
 
 ## Future work

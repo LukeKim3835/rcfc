@@ -28,6 +28,7 @@ class ServeOptions:
     host: str | None = None
     port: int | None = None
     webcam_index: int = 0
+    web_dir: str | None = None  # built phone app; default: web/dist in the repository
 
 
 def resolve_backend(config: Config, override: str | None) -> Config:
@@ -151,11 +152,18 @@ def serve(config: Config, options: ServeOptions) -> None:
         import uvicorn
     except ImportError as exc:
         raise RuntimeError("the app server needs the 'app' extra: uv sync --extra app") from exc
-    from rcfc.app.server import create_app
+    from pathlib import Path
+
+    from rcfc.app.server import create_app, default_web_dir
 
     token, source = resolve_token(config.app.token, config.paths.data_dir)
     runtime = build_runtime(config, options)
-    app = create_app(runtime, token)
+    web_dir = Path(options.web_dir) if options.web_dir else default_web_dir()
+    if not (web_dir / "index.html").is_file():
+        print(
+            f"note: phone app not built ({web_dir}); run `npm install` and `npm run build` in web/"
+        )
+    app = create_app(runtime, token, web_dir=web_dir)
     host = options.host or config.app.host
     port = options.port or config.app.port
     print_connect_info(host, port, token, source)
