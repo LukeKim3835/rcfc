@@ -11,10 +11,12 @@ import asyncio
 import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.websockets import WebSocketDisconnect
 
 from rcfc import __version__
@@ -35,8 +37,30 @@ def _bearer(request: Request) -> str | None:
     return request.query_params.get("token")
 
 
-def create_app(runtime: Runtime, token: str, *, manage_runtime: bool = True) -> FastAPI:
-    """Build the app. With ``manage_runtime`` the app starts and closes the runtime."""
+def default_web_dir() -> Path:
+    """``web/dist`` in the repository (built with ``npm run build`` in ``web/``)."""
+    return Path(__file__).resolve().parents[3] / "web" / "dist"
+
+
+NOT_BUILT = """<!doctype html><meta name="viewport" content="width=device-width">
+<title>RCFC</title><body style="font-family:sans-serif;padding:2em;background:#111;color:#eee">
+<h1>RCFC server is running</h1><p>The phone app is not built yet. On the laptop:</p>
+<pre>cd web
+npm install
+npm run build</pre><p>then restart <code>rcfc serve</code> and reload this page.</p>"""
+
+
+def create_app(
+    runtime: Runtime,
+    token: str,
+    *,
+    manage_runtime: bool = True,
+    web_dir: Path | None = None,
+) -> FastAPI:
+    """Build the app. With ``manage_runtime`` the app starts and closes the runtime.
+
+    ``web_dir``: the built phone app (static files), served at ``/``. The page itself
+    holds no secrets, so it loads without the token; it then asks for one."""
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -244,4 +268,25 @@ def create_app(runtime: Runtime, token: str, *, manage_runtime: bool = True) -> 
     async def busy(_request: Request, exc: BusyError) -> JSONResponse:
         return JSONResponse({"detail": str(exc)}, status_code=409)
 
+    # -- the phone app (static files); registered last so the API routes win --------------
+
+    if web_dir is not None and (web_dir / "index.html").is_file():
+        app.mount("/", NoCacheIndex(directory=web_dir, html=True), name="web")
+    else:
+
+        @app.get("/", response_class=HTMLResponse)
+        def not_built() -> str:
+            return NOT_BUILT
+
     return app
+
+
+class NoCacheIndex(StaticFiles):
+    """Static files; ``index.html`` and the manifest are never cached, so a rebuilt app
+    shows up on the phone at the next reload (the hashed assets can be cached)."""
+
+    async def get_response(self, path: str, scope):  # type: ignore[no-untyped-def]
+        response = await super().get_response(path, scope)
+        if path in ("", ".", "index.html", "manifest.webmanifest"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response

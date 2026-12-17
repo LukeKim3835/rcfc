@@ -67,6 +67,7 @@ uv run rcfc servo-sim --view --compare none   # watch it (sim + vision extras)
 uv sync --extra sim --extra vision --extra app   # + phone app backend
 uv run rcfc serve          # phone app backend (docs/APP.md); --camera sim|sim-lite|webcam|test
 uv run python tools/find_trials.py --trials 20   # simulated Find My Cat success rate
+cd web && npm ci && npm run build   # phone app (typecheck + build to web/dist)
 ```
 
 ## Conventions
@@ -95,6 +96,9 @@ uv run python tools/find_trials.py --trials 20   # simulated Find My Cat success
   need OpenCV use `pytest.importorskip("cv2")`; CI installs the `vision` extra.
 - App code (`rcfc.app`) commands the arm only through `Runtime.move_to` (guarded arm, arm
   lock, cancel check inside the lock). Stop must never wait for a job.
+- Phone app (`web/`): TypeScript strict; keep the STOP button visible on every screen;
+  API types in `web/src/api.ts` mirror `Runtime.status()` and `Photo`; CI runs
+  `npm run build`.
 - Avoid new dependencies unless they clearly pay for themselves; heavy ones go in optional
   extras.
 - Do not duplicate information across docs; link instead.

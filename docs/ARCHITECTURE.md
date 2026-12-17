@@ -46,8 +46,8 @@ by configuration; the default is simulation.
 | `rcfc.app` (cont.) | Sim/webcam cameras, MJPEG live view, Find My Cat | 4B ✔ (simulation) |
 | `rcfc.research` | Experiments and metrics | 9 _planned_ |
 
-The PWA frontend (React + TypeScript + Vite) will live in a separate top-level folder
-when Milestone 4 starts.
+The phone app (React + TypeScript + Vite) lives in `web/`; `rcfc serve` serves its build
+(`web/dist`) next to the API ([APP.md](APP.md)).
 
 ## Robot interface contract
 

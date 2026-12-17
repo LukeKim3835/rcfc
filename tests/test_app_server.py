@@ -265,3 +265,29 @@ def test_websocket_rejects_wrong_token(client: TestClient) -> None:
 
     with pytest.raises(WebSocketDisconnect), client.websocket_connect("/ws?token=nope") as ws:
         ws.receive_json()
+
+
+# -- the phone app (static files) -----------------------------------------------------------
+
+
+def test_serves_the_built_phone_app(runtime: Runtime, tmp_path: Path) -> None:
+    web = tmp_path / "dist"
+    (web / "assets").mkdir(parents=True)
+    (web / "index.html").write_text("<html>rcfc app</html>")
+    (web / "assets" / "app.js").write_text("console.log(1)")
+    with TestClient(create_app(runtime, TOKEN, web_dir=web)) as c:
+        r = c.get("/")
+        assert r.status_code == 200
+        assert "rcfc app" in r.text
+        assert r.headers["cache-control"] == "no-cache"
+        assert c.get("/assets/app.js").status_code == 200
+        # API routes still win over the static mount, and still need the token.
+        assert c.get("/api/status").status_code == 401
+        assert c.get("/api/health").json()["ok"] is True
+
+
+def test_explains_how_to_build_the_app_when_missing(runtime: Runtime, tmp_path: Path) -> None:
+    with TestClient(create_app(runtime, TOKEN, web_dir=tmp_path / "nothing")) as c:
+        r = c.get("/")
+        assert r.status_code == 200
+        assert "npm run build" in r.text
