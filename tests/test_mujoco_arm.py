@@ -315,3 +315,17 @@ def test_mujoco_servo_plant_follows_commands() -> None:
     for _ in range(50):
         plant.step(0.02)
     np.testing.assert_allclose(plant.positions(), target, atol=0.02)
+
+
+def test_servo_view_model_has_the_cat_and_marker() -> None:
+    import mujoco
+
+    from rcfc.sim.servo_sim import MuJoCoPlant
+    from rcfc.sim.servo_view import view_model
+
+    model = view_model(meshes=False)
+    assert model.nmocap == 2
+    assert model.body("sim_cat").mocapid[0] >= 0
+    plant = MuJoCoPlant(model=model)
+    plant.step(0.02)
+    mujoco.mj_kinematics(plant.model, plant.data)

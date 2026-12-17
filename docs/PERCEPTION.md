@@ -228,9 +228,23 @@ Not modelled: the camera's own motion blur and rolling shutter, a cat climbing o
 jumping (it stays on the floor plane), occlusions, the gripper in view, a camera that is
 not exactly where the model says. The tracker's real id switches are not measured.
 
+### Watching it
+
+`rcfc servo-sim --view` opens one window with a row per run: on the left the scene from
+behind the robot (arm, a cat stand-in walking on the floor, a red disc where the
+controller believes the cat is), on the right the wrist camera with the newest accepted
+detection (green box, drawn where it was seen, so it trails by the latency), the point
+the controller steers on (yellow cross), the true cat centre (red dot) and the 64 px
+centre zone. `--compare none` adds a second row with the same cat and the same noise
+but another compensation. Space pauses, q quits; `--save` writes an mp4. The stand-in
+and the disc exist only in the viewer's copy of the model.
+
+![servo-sim --view, latency 0.2 s](images/servo_view.png)
+
 ### Commands
 
 ```powershell
+uv run rcfc servo-sim --view --latency 0.2 --compare none   # watch: prediction vs none
 uv run rcfc servo-sim                                   # 60 s, latency 0.1 s, predict, gain 6
 uv run rcfc servo-sim --latency 0.3 --compensation none # watch it fall apart
 uv run rcfc servo-sim --plant mujoco --seed 3           # MuJoCo servo model (sim extra)
