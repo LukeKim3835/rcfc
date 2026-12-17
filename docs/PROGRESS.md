@@ -5,7 +5,7 @@ _Last updated: 2026-12-17_
 ## Current milestone
 
 **Milestone 3B — Tracking and visual servoing, simulation part** (week 1, ahead of
-plan). In review, stacked on 3A (PR #8). The real-arm part waits for the hardware.
+plan). In review (PR #9). The real-arm part waits for the hardware.
 
 ## Completed milestones
 
@@ -18,6 +18,7 @@ plan). In review, stacked on 3A (PR #8). The real-arm part waits for the hardwar
 | 2B — Robot kinematics | 2026-12-16 | PR #4 merged |
 | 2C — Motion planning | 2026-12-16 | PR #5 merged |
 | 2D — Official meshes, collision refit | 2026-12-16 | PR #6 merged; `sim-view` PR #7 merged |
+| 3A — Cat detection | 2026-12-17 | PR #8 merged |
 
 ## Implemented functionality
 
