@@ -15,6 +15,8 @@ Commands:
                 by ``tools/build_detection_eval_sets.py``.
 * ``servo-sim`` simulated visual servoing: a cat walks, the wrist camera sees it through
                 a simulated detector with injected latency, the arm follows (3B).
+* ``serve``     the phone app backend: HTTP/WebSocket API, live view, photos (Milestone 4;
+                needs the ``app`` and ``vision`` extras). See docs/APP.md.
 * ``check-env`` report Python, platform and optional dependencies (MuJoCo, OpenCV, PyTorch/CUDA).
 """
 
@@ -298,6 +300,8 @@ def _cmd_check_env(_args: argparse.Namespace) -> int:
         ("mujoco", "mujoco"),
         ("opencv", "cv2"),
         ("yolo", "ultralytics"),
+        ("fastapi", "fastapi"),
+        ("uvicorn", "uvicorn"),
     ]:
         print(f"{label:<8} {_module_version(module) or 'not installed'}")
 
@@ -640,6 +644,24 @@ def _cmd_servo_sim(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_serve(args: argparse.Namespace) -> int:
+    from rcfc.app.serve import ServeOptions, serve
+
+    try:
+        config = load_config(args.config)
+    except ConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    setup_logging(config.logging)
+    options = ServeOptions(camera=args.camera, backend=args.backend, host=args.host, port=args.port)
+    try:
+        serve(config, options)
+    except (RuntimeError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def _add_detector_options(p: argparse.ArgumentParser) -> None:
     p.add_argument("-c", "--config", help="TOML config file ([perception] section)")
     p.add_argument("--model", help="weights path or official name, e.g. yolo26n.pt, yolo11s.pt")
@@ -751,6 +773,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="operational mode (sets the velocity limit)",
     )
     servo.set_defaults(func=_cmd_servo_sim)
+
+    serve = sub.add_parser("serve", help="run the phone app backend (API, live view, photos)")
+    serve.add_argument("-c", "--config", help="TOML config file (default: $RCFC_CONFIG)")
+    serve.add_argument("--camera", default="test", choices=["test"], help="frame source")
+    serve.add_argument(
+        "--backend", choices=["mock", "mujoco"], help="simulated arm backend (default: config)"
+    )
+    serve.add_argument("--host", help="listen address (default: [app] host, 0.0.0.0)")
+    serve.add_argument("--port", type=int, help="port (default: [app] port, 8000)")
+    serve.set_defaults(func=_cmd_serve)
 
     check_env = sub.add_parser("check-env", help="report Python and optional dependencies")
     check_env.set_defaults(func=_cmd_check_env)

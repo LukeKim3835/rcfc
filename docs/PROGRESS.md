@@ -4,8 +4,8 @@ _Last updated: 2026-12-17_
 
 ## Current milestone
 
-**Milestone 3B — Tracking and visual servoing, simulation part** (week 1, ahead of
-plan). In review (PR #9). The real-arm part waits for the hardware.
+**Milestone 4 — Phone app and backend** (week 1, ahead of plan). 4A (backend core) in
+review. 3B's real-arm part waits for the hardware.
 
 ## Completed milestones
 
@@ -19,6 +19,7 @@ plan). In review (PR #9). The real-arm part waits for the hardware.
 | 2C — Motion planning | 2026-12-16 | PR #5 merged |
 | 2D — Official meshes, collision refit | 2026-12-16 | PR #6 merged; `sim-view` PR #7 merged |
 | 3A — Cat detection | 2026-12-17 | PR #8 merged |
+| 3B — Visual servoing (simulation) | 2026-12-17 | PR #9, #10 merged |
 
 ## Implemented functionality
 
@@ -92,6 +93,13 @@ plan). In review (PR #9). The real-arm part waits for the hardware.
   episode (same results as before). Method and results in
   PERCEPTION.md.
 
+- 4A: `rcfc.app`: `Runtime` (guarded arm behind one lock, one job at a time, Stop that
+  cancels the job and stops the arm, stop latency measured, fault events, 50 Hz status
+  monitor), camera base class with a synthetic test camera, SQLite store (photos, events),
+  token auth (generated once into `data/app/token.txt`), FastAPI server (status, stop,
+  clear fault, ready pose, capture, photo gallery API, WebSocket with status/events/stop),
+  `rcfc serve` (LAN URL + QR code), `[app]` config section, `app` extra. APP.md.
+
 ## Verified tests
 
 - 2026-12-16, 1A, Linux, Python 3.12.3: 24 passed; CI green on Ubuntu and Windows.
@@ -130,6 +138,11 @@ plan). In review (PR #9). The real-arm part waits for the hardware.
   experiment, 360 kinematic + 12 MuJoCo episodes of 60 s: with prediction, gain 6/s,
   the cat is within 64 px of the centre 93 / 84 / 79 % of the time at 0 / 0.2 / 0.3 s
   latency; without compensation 67 / 25 / 3 % (oscillation). MuJoCo subset agrees.
+
+- 2026-12-17, 4A, Linux, Python 3.12.3: `uv run pytest` → 210 passed, 4 skipped (meshes
+  not fetched); 15 app tests (auth, status, ready pose, stop mid-motion holds position,
+  stop latency logged, photos, WebSocket stop). Ruff clean. `rcfc serve` started; health,
+  capture and 401-without-token checked with curl. Not yet tried from a phone.
 
 ## Known issues and limitations
 
@@ -183,6 +196,7 @@ plan). In review (PR #9). The real-arm part waits for the hardware.
 | 2026-12-16 | Wrist camera fixed on the forearm just behind the gripper (not on the moving jaw) | Confirmed (Luke) |
 | 2026-12-17 | Visual servoing: IBVS on the cat centre, floor-plane depth, latency compensation by prediction, gain 6/s | Proposed (3B, simulation) |
 | 2026-12-17 | Cat detector: pretrained `yolo26n` (Ultralytics, AGPL-3.0), conf 0.25, no training; evaluated on COCO val2017 + Open Images | Proposed (3A) |
+| 2026-12-17 | App backend: FastAPI + WebSocket + SQLite, one process; single shared token, generated once; plain HTTP on the home LAN | Proposed (4A) |
 | 2026-12-16 | Waveshare's meshes are downloaded at a pinned commit and never committed (no license file in `roarm_ws`); the MJCF keeps box shapes as fallback | Proposed (2D) |
 
 ## Next recommended task

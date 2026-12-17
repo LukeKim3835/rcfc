@@ -64,6 +64,8 @@ uv run rcfc detect         # cat detection on webcam 0 (--video, --image, --trac
 uv run rcfc eval-detect data/eval/coco-val2017-cat/manifest.json   # after tools/build_detection_eval_sets.py
 uv run rcfc servo-sim      # simulated visual servoing with injected detection latency
 uv run rcfc servo-sim --view --compare none   # watch it (sim + vision extras)
+uv sync --extra sim --extra vision --extra app   # + phone app backend
+uv run rcfc serve          # phone app backend (docs/APP.md)
 ```
 
 ## Conventions
@@ -90,6 +92,8 @@ uv run rcfc servo-sim --view --compare none   # watch it (sim + vision extras)
 - Perception code must not import Ultralytics, PyTorch or OpenCV at module level; tests
   inject fake models (`tests/test_detector.py`) so CI never downloads weights. Tests that
   need OpenCV use `pytest.importorskip("cv2")`; CI installs the `vision` extra.
+- App code (`rcfc.app`) commands the arm only through `Runtime.move_to` (guarded arm, arm
+  lock, cancel check inside the lock). Stop must never wait for a job.
 - Avoid new dependencies unless they clearly pay for themselves; heavy ones go in optional
   extras.
 - Do not duplicate information across docs; link instead.

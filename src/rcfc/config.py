@@ -160,12 +160,27 @@ class PerceptionConfig(_Section):
     device: str = "auto"
 
 
+class AppConfig(_Section):
+    """Phone app backend (``rcfc serve``, docs/APP.md)."""
+
+    # 0.0.0.0 listens on every network interface, so a phone on the same Wi-Fi can
+    # connect. Use 127.0.0.1 to allow this computer only. Never forward the port on the
+    # router: the app is meant for the home LAN only.
+    host: str = "0.0.0.0"
+    port: int = Field(default=8000, ge=1, le=65535)
+    # Shared access token. Leave unset: one is generated on the first run and stored in
+    # <data_dir>/app/token.txt. $RCFC_APP_TOKEN overrides both.
+    token: str | None = None
+    jpeg_quality: int = Field(default=80, ge=30, le=100)
+
+
 class Config(_Section):
     mode: OperationalMode = OperationalMode.SIMULATION
     robot: RobotConfig = Field(default_factory=RobotConfig)
     perception: PerceptionConfig = Field(default_factory=PerceptionConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
     paths: PathsConfig = Field(default_factory=PathsConfig)
+    app: AppConfig = Field(default_factory=AppConfig)
 
     @model_validator(mode="after")
     def _check_actuation(self) -> Self:

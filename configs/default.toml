@@ -45,6 +45,16 @@ image_size = 640
 # "auto" (CUDA if available, else CPU), "cpu", or e.g. "cuda:0".
 device = "auto"
 
+[app]
+# Phone app backend (`rcfc serve`, docs/APP.md). 0.0.0.0 = reachable from the phone on
+# the same Wi-Fi; 127.0.0.1 = this computer only. Home LAN only: never port-forward.
+host = "0.0.0.0"
+port = 8000
+# Access token: leave unset to generate one in data/app/token.txt on the first run
+# ($RCFC_APP_TOKEN overrides). Never commit a real token.
+# token = "..."
+jpeg_quality = 80
+
 [logging]
 level = "INFO"
 # JSON-lines log files, one per run. Remove the key to disable file logging.
