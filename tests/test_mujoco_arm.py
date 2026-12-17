@@ -303,3 +303,15 @@ def test_trajectory_must_start_at_the_current_position(arm: MuJoCoRobotArm) -> N
 
     with pytest.raises(RobotError, match="starts"):
         arm.execute_trajectory(SampledTrajectory((0.0, 1.0), ((0.5, 0, 1.5, 0), (0.6, 0, 1.5, 0))))
+
+
+def test_mujoco_servo_plant_follows_commands() -> None:
+    from rcfc.sim.servo_sim import MuJoCoPlant
+
+    plant = MuJoCoPlant()
+    start = plant.positions()
+    target = start + np.array([0.2, 0.1, -0.1])
+    plant.command(target)
+    for _ in range(50):
+        plant.step(0.02)
+    np.testing.assert_allclose(plant.positions(), target, atol=0.02)

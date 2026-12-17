@@ -4,8 +4,8 @@ _Last updated: 2026-12-17_
 
 ## Current milestone
 
-**Milestone 3A — Cat detection** (week 1, ahead of plan). In review. 3B (tracking and
-visual servoing in simulation) is next.
+**Milestone 3B — Tracking and visual servoing, simulation part** (week 1, ahead of
+plan). In review (PR #9). The real-arm part waits for the hardware.
 
 ## Completed milestones
 
@@ -18,6 +18,7 @@ visual servoing in simulation) is next.
 | 2B — Robot kinematics | 2026-12-16 | PR #4 merged |
 | 2C — Motion planning | 2026-12-16 | PR #5 merged |
 | 2D — Official meshes, collision refit | 2026-12-16 | PR #6 merged; `sim-view` PR #7 merged |
+| 3A — Cat detection | 2026-12-17 | PR #8 merged |
 
 ## Implemented functionality
 
@@ -80,6 +81,13 @@ visual servoing in simulation) is next.
   `rcfc detect` (live window, `--track`, `--save`) and `rcfc eval-detect`;
   `tools/build_detection_eval_sets.py`; `detect` extra (Ultralytics, PyTorch, OpenCV,
   lap). Results and method in PERCEPTION.md. CI now installs the `vision` extra.
+- 3B: `perception.targeting` (target selection with ByteTrack ids, gating and 3-frame
+  confirmation; alpha-beta constant-velocity filter), `perception.servo` (camera model,
+  interaction matrix, camera Jacobian, back-projection to the floor, IBVS with velocity,
+  joint-range and collision limits), `sim.servo_sim` (cat paths, simulated detector with
+  latency/misses/noise/false positives, kinematic and MuJoCo servo models, metrics),
+  `rcfc servo-sim`, `tools/servo_latency_experiment.py`. Method and results in
+  PERCEPTION.md.
 
 ## Verified tests
 
@@ -114,6 +122,11 @@ visual servoing in simulation) is next.
   precision 0.886, recall 0.879, 37 ms mean. Full table in PERCEPTION.md.
   `rcfc detect --image`, `--video --track --save` run headless on real images; the live
   window and a real webcam were not tried (no camera in the cloud).
+- 2026-12-17, 3B, Linux (SIMULATION ONLY, assumed detector model): `uv run pytest` →
+  192 passed, 4 skipped (meshes not fetched), same with the CI set; ruff clean. Image Jacobian vs finite differences: rtol 1e-5. Latency
+  experiment, 360 kinematic + 12 MuJoCo episodes of 60 s: with prediction, gain 6/s,
+  the cat is within 64 px of the centre 93 / 84 / 79 % of the time at 0 / 0.2 / 0.3 s
+  latency; without compensation 67 / 25 / 3 % (oscillation). MuJoCo subset agrees.
 
 ## Known issues and limitations
 
@@ -124,6 +137,12 @@ visual servoing in simulation) is next.
 - Detection is measured on public photos only: not our camera, lighting or cat, no GPU
   latency, no labelled video (PERCEPTION.md, "What is not measured yet").
 - Ultralytics is AGPL-3.0; relevant to the still open licence choice.
+- Visual servoing streams joint targets at 50 Hz outside `RobotArm`/`SafetyGuard` (in
+  simulation only, with its own limit and collision checks). A streaming command in the
+  interface, validated by the guard and backed by a watchdog, must be designed before
+  the real arm servos (decision for Luke, Milestone 5).
+- 3B results rest on an assumed detector model and a floor-bound cat; no search when the
+  cat is lost (Milestone 6).
 - No license chosen yet.
 - Mock motion is linear interpolation with no acceleration limit; smooth profiles and
   acceleration checks come in 2C.
@@ -159,6 +178,7 @@ visual servoing in simulation) is next.
 | 2026-12-16 | Robot interface: non-blocking `move_joints` + `wait_until_idle`; one motion at a time; safety as a wrapper (`SafetyGuard`) | Confirmed (1B merged) |
 | 2026-12-16 | Joint names/angles follow the official URDF (`base, shoulder, elbow, gripper`); the arm is modelled with its standard gripper as delivered | Proposed (2A) |
 | 2026-12-16 | Wrist camera fixed on the forearm just behind the gripper (not on the moving jaw) | Confirmed (Luke) |
+| 2026-12-17 | Visual servoing: IBVS on the cat centre, floor-plane depth, latency compensation by prediction, gain 6/s | Proposed (3B, simulation) |
 | 2026-12-17 | Cat detector: pretrained `yolo26n` (Ultralytics, AGPL-3.0), conf 0.25, no training; evaluated on COCO val2017 + Open Images | Proposed (3A) |
 | 2026-12-16 | Waveshare's meshes are downloaded at a pinned commit and never committed (no license file in `roarm_ws`); the MJCF keeps box shapes as fallback | Proposed (2D) |
 
@@ -166,8 +186,8 @@ visual servoing in simulation) is next.
 
 **When the arm arrives:** the read-only checks in HARDWARE.md's arrival checklist, then
 compare measured joint angles and TCP positions with `rcfc fk`.
-**Milestone 3B — tracking and visual servoing** (no arm needed): ByteTrack ids, simulated
-wrist camera following a target in MuJoCo, latency injection. **Luke:** run
+**Decide** how streaming joint targets pass the safety layer (PERCEPTION.md, 3B).
+**Luke:** run
 `rcfc detect` on the laptop webcam with the cat, and `eval-detect --device cuda:0` for
 GPU latency. **Milestone 5** once the arm is here: Waveshare backend
 streaming the same trajectories. Choose the actual camera (FOV) and bracket.

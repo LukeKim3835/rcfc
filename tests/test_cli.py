@@ -74,3 +74,10 @@ def test_sim_view_opens_the_viewer_on_the_project_model(monkeypatch, capsys) -> 
     assert opened["model"].camera("wrist_camera").id >= 0
     assert list(opened["data"].ctrl) == pytest.approx([0.0, 0.0, 1.5708, 0.0])
     assert "Control" in capsys.readouterr().out
+
+
+def test_servo_sim_command(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["servo-sim", "--duration", "5", "--latency", "0.1"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("SIMULATION")
+    assert "cat in view" in out
