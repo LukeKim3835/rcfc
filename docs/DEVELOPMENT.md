@@ -31,17 +31,26 @@ Optional extras:
 uv sync --extra sim                  # MuJoCo
 uv sync --extra vision               # OpenCV
 uv sync --extra sim --extra vision   # both
+uv sync --extra sim --extra detect   # MuJoCo + cat detection (Ultralytics, PyTorch, OpenCV)
 ```
 
-`uv sync` makes `.venv` match `uv.lock` exactly, so it **removes** packages installed by
-hand. PyTorch is not in the lock file yet (it needs the CUDA 12.8 wheel index and is added
-with detection in Milestone 3A). Until then, install it after syncing:
+`uv sync` makes `.venv` match `uv.lock` exactly. The `detect` extra locks PyTorch from
+PyPI, which is a CUDA build on Linux but **CPU-only on Windows**. The CUDA wheels for the
+RTX 5060 (Blackwell, CUDA 12.8+) come from PyTorch's own index, which could not be added
+to the lock file yet (the cloud sessions that write the lock cannot reach it). Until
+then, replace the CPU wheel after syncing and keep uv from syncing it back:
 
 ```powershell
-uv sync --extra sim --extra vision
-uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
-uv run rcfc check-env      # should report CUDA and the GPU name
+uv sync --extra sim --extra detect
+uv pip install --reinstall torch torchvision --index-url https://download.pytorch.org/whl/cu128
+.venv\Scripts\activate          # then run commands without `uv run`:
+rcfc check-env                   # should report CUDA and the GPU name
+rcfc detect --webcam
 ```
+
+`uv run` syncs with the lock file before running and can put the CPU wheel back; use the
+activated environment or `uv run --no-sync ...`. CPU-only also works (about 30–40 ms per frame for
+`yolo26n` on a 4-core cloud CPU, see PERCEPTION.md), just slower.
 
 ## Everyday commands
 

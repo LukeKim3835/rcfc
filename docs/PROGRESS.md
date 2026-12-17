@@ -1,10 +1,11 @@
 # Progress
 
-_Last updated: 2026-12-16_
+_Last updated: 2026-12-17_
 
 ## Current milestone
 
-**Milestone 2C — Motion planning** (week 1, ahead of plan). In review.
+**Milestone 3A — Cat detection** (week 1, ahead of plan). In review. 3B (tracking and
+visual servoing in simulation) is next.
 
 ## Completed milestones
 
@@ -15,6 +16,8 @@ _Last updated: 2026-12-16_
 | 1B — Robot abstraction | 2026-12-16 | PR #2 merged |
 | 2A — MuJoCo fundamentals | 2026-12-16 | PR #3 merged |
 | 2B — Robot kinematics | 2026-12-16 | PR #4 merged |
+| 2C — Motion planning | 2026-12-16 | PR #5 merged |
+| 2D — Official meshes, collision refit | 2026-12-16 | PR #6 merged; `sim-view` PR #7 merged |
 
 ## Implemented functionality
 
@@ -68,6 +71,16 @@ _Last updated: 2026-12-16_
   bound (contact at 3.114 rad); broad phase. Wrist-camera occlusion re-measured with the
   real shapes (`docs/images/wrist_camera_riser.png`, `collision_capsules.png`).
 
+- 3A: `rcfc.perception`: `Detection` type, `YoloCatDetector` (pretrained Ultralytics
+  YOLO, COCO cat class only, `detect` and ByteTrack `track`, per-call latency), frame
+  sources (webcam, video file, image file/folder), overlay, evaluation (IoU matching,
+  precision/recall/F1, AP@0.5, image-level found/false-alarm rates, latency stats),
+  evaluation-set manifests for COCO val2017 and Open Images V7, benchmark runner.
+- 3A: `[perception]` config section (model, model folder, threshold, input size, device);
+  `rcfc detect` (live window, `--track`, `--save`) and `rcfc eval-detect`;
+  `tools/build_detection_eval_sets.py`; `detect` extra (Ultralytics, PyTorch, OpenCV,
+  lap). Results and method in PERCEPTION.md. CI now installs the `vision` extra.
+
 ## Verified tests
 
 - 2026-12-16, 1A, Linux, Python 3.12.3: 24 passed; CI green on Ubuntu and Windows.
@@ -93,10 +106,24 @@ _Last updated: 2026-12-16_
   Every mesh piece inside its capsule (all clipped corners checked). Wrist image covered
   by the arm at the look-down pose: 27 / 5 / 0 % for 2 / 4 / 6 cm risers (simulated).
 
+- 2026-12-17, 3A, Linux, Python 3.12.3, PyTorch 2.15 CPU, Ultralytics 8.4.244:
+  `uv run pytest` → 169 passed, 4 skipped (meshes not fetched) with all extras; the CI
+  set (sim + vision, no Ultralytics) → 169 passed, 4 skipped. Ruff clean. Detection on
+  public photos, cloud CPU (4 vCPU), yolo26n, conf 0.25: COCO val2017 AP@0.5 0.866,
+  precision 0.924, recall 0.847, 34 ms mean; Open Images validation AP@0.5 0.901,
+  precision 0.886, recall 0.879, 37 ms mean. Full table in PERCEPTION.md.
+  `rcfc detect --image`, `--video --track --save` run headless on real images; the live
+  window and a real webcam were not tried (no camera in the cloud).
+
 ## Known issues and limitations
 
-- PyTorch is not in `uv.lock` yet; `uv sync` removes a hand-installed torch (see
-  DEVELOPMENT.md). To be fixed in 3A with a CUDA 12.8 index.
+- PyTorch comes from PyPI in the lock file: CPU-only on Windows. The CUDA wheels need a
+  manual reinstall and `uv run --no-sync` / an activated venv (DEVELOPMENT.md). Proper
+  fix: add PyTorch's cu128 index to `pyproject.toml` and run `uv lock` on a machine that
+  can reach download.pytorch.org.
+- Detection is measured on public photos only: not our camera, lighting or cat, no GPU
+  latency, no labelled video (PERCEPTION.md, "What is not measured yet").
+- Ultralytics is AGPL-3.0; relevant to the still open licence choice.
 - No license chosen yet.
 - Mock motion is linear interpolation with no acceleration limit; smooth profiles and
   acceleration checks come in 2C.
@@ -132,12 +159,15 @@ _Last updated: 2026-12-16_
 | 2026-12-16 | Robot interface: non-blocking `move_joints` + `wait_until_idle`; one motion at a time; safety as a wrapper (`SafetyGuard`) | Confirmed (1B merged) |
 | 2026-12-16 | Joint names/angles follow the official URDF (`base, shoulder, elbow, gripper`); the arm is modelled with its standard gripper as delivered | Proposed (2A) |
 | 2026-12-16 | Wrist camera fixed on the forearm just behind the gripper (not on the moving jaw) | Confirmed (Luke) |
+| 2026-12-17 | Cat detector: pretrained `yolo26n` (Ultralytics, AGPL-3.0), conf 0.25, no training; evaluated on COCO val2017 + Open Images | Proposed (3A) |
 | 2026-12-16 | Waveshare's meshes are downloaded at a pinned commit and never committed (no license file in `roarm_ws`); the MJCF keeps box shapes as fallback | Proposed (2D) |
 
 ## Next recommended task
 
 **When the arm arrives:** the read-only checks in HARDWARE.md's arrival checklist, then
 compare measured joint angles and TCP positions with `rcfc fk`.
-**Milestone 3A — cat detection** (can start now, no arm needed): YOLO on recorded video,
-precision/recall/latency. **Milestone 5** once the arm is here: Waveshare backend
+**Milestone 3B — tracking and visual servoing** (no arm needed): ByteTrack ids, simulated
+wrist camera following a target in MuJoCo, latency injection. **Luke:** run
+`rcfc detect` on the laptop webcam with the cat, and `eval-detect --device cuda:0` for
+GPU latency. **Milestone 5** once the arm is here: Waveshare backend
 streaming the same trajectories. Choose the actual camera (FOV) and bracket.

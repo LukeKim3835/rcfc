@@ -1,4 +1,6 @@
-"""Perception.
+"""Perception: camera input, cat detection and its evaluation (3A); tracking and target
+selection (3B). See docs/PERCEPTION.md.
 
-Camera acquisition, cat detection, tracking and target selection (Milestones 3A, 3B).
+Submodules import OpenCV, Ultralytics and PyTorch lazily, so importing ``rcfc.perception``
+needs none of them.
 """

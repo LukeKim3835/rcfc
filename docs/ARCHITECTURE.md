@@ -39,7 +39,8 @@ by configuration; the default is simulation.
 | `rcfc.safety` | Mode policies, command validation, `SafetyGuard` | 1B ✔ |
 | `rcfc.safety` (cont.) | Workspace limits, watchdog | 2C, 5 _planned_ |
 | `rcfc.sim` | MJCF model (+ official meshes when fetched), virtual camera, simulated targets, fault injection | 2A, 2D, 3B _planned_ |
-| `rcfc.perception` | Camera input, detection, tracking, target selection | 3A, 3B _planned_ |
+| `rcfc.perception` | Camera/video/image input, YOLO cat detection, evaluation ([PERCEPTION.md](PERCEPTION.md)) | 3A ✔ |
+| `rcfc.perception` (cont.) | Tracking, target selection, visual servoing | 3B _planned_ |
 | `rcfc.behaviour` | State machine | 6, 7 _planned_ |
 | `rcfc.app` | Backend API for the PWA | 4 _planned_ |
 | `rcfc.research` | Experiments and metrics | 9 _planned_ |
